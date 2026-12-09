@@ -2,6 +2,7 @@
 
 #include "Fragments/FaerieItemAssetFragment.h"
 #include "FaerieItemAsset.h"
+#include "FaerieItemDataLog.h"
 #include "FaerieMassTypeTraits.h"
 #include "MassEntityBuilder.h"
 
@@ -11,8 +12,19 @@ FAERIE_REGISTER_TRAITS(FFaerieMassItemObject)
 
 bool FFaerieMassItemObject::InitializeRuntime(UE::Mass::FEntityBuilder& Builder)
 {
+	if (!ItemAsset)
+	{
+		return false;
+	}
+
 	for (const FInstancedStruct& DefaultFragment : ItemAsset->GetFragmentDefaults())
 	{
+		if (!DefaultFragment.GetScriptStruct())
+		{
+			UE_LOGF(LogFaerieItemData, Error, "FFaerieMassItemObject: Invalid fragment in ItemAsset '%ls'", *GetNameSafe(ItemAsset))
+			continue;
+		}
+
 		const Faerie::ItemData::FMassTypeTraitsInterface* Traits = Faerie::ItemData::GetMassTraitsInterface(DefaultFragment.GetScriptStruct());
 		if (Traits && Traits->HasInitializeRuntime)
 		{

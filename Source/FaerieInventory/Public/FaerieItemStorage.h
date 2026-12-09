@@ -96,7 +96,11 @@ private:
 
 	[[nodiscard]] const FFaerieStorageEntry* GetEntrySafe(FFaerieEntryKey Key) const;
 
+	// Find this exact item in this container.
 	[[nodiscard]] const FFaerieStorageEntry* FindEntry(FMassEntityHandle Item) const;
+
+	// Find a valid entry that an item can be merged into.
+	[[nodiscard]] const FFaerieStorageEntry* FindMergeableEntry(const FMassEntityManager& EntityManager, FMassEntityHandle Item) const;
 
 	[[nodiscard]] UObject* GetEntryProxyImpl(const FMassEntityManager& EntityManager, FFaerieEntryKey Key) const;
 	[[nodiscard]] UFaerieItemStackProxy* GetStackProxyImpl(FFaerieAddress Address) const;

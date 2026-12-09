@@ -153,7 +153,7 @@ namespace Faerie::Generation
 			}
 			else
 			{
-				if (UFaerieItemContainerBase* Owner = Container::GetItemOwner(SlotPayment))
+				if (UFaerieItemContainerBase* Owner = Container::GetItemOwner(EntityManager, SlotPayment.GetEntityHandle()))
 				{
 					(void)Owner->Release(EntityManager, SlotPayment, Slot.Amount, Inventory::Tags::RemovalDeletion);
 				}

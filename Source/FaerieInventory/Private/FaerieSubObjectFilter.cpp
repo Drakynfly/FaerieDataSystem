@@ -52,18 +52,18 @@ namespace Faerie::SubObject
 		 */
 		TArray<TNotNull<const UFaerieItemContainerBase*>, TInlineAllocator<3>> Children;
 		GetTemplateContainersInInstanceDirect(Item, Children, Class);
-		for (auto&& Child : Children)
+		for (TNotNull<const UFaerieItemContainerBase*>& Child : Children)
 		{
 			Containers.Add(Child);
 			// @Todo implement accessing items in default container fragments
 			//for (auto It = Container::ItemRange(EntityManager, Child); It; ++It)
 			//{
-			//	GetTemplateContainersInInstanceRecursive((*It).GetItemPtr(), Containers, Class);
+			//	GetTemplateContainersInInstanceRecursive((*It).GetItemAsset(), Containers, Class);
 			//}
 		}
 	}
 
-	bool HasContainerInInstanceDirect_Stack(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TNotNull<const UFaerieItemStackContainer*> TestContainer)
+	bool HasContainerInInstance_Stack(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TNotNull<const UFaerieItemStackContainer*> TestContainer)
 	{
 		if (auto* StacksFragment = ItemData::GetItemFragment<FFaerieChildStackFragment>(EntityManager, Item))
 		{
@@ -79,7 +79,7 @@ namespace Faerie::SubObject
 		return false;
 	}
 
-	bool HasContainerInInstanceDirect_Storage(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TNotNull<const UFaerieItemStorage*> TestContainer)
+	bool HasContainerInInstance_Storage(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TNotNull<const UFaerieItemStorage*> TestContainer)
 	{
 		if (auto* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
 		{
@@ -100,12 +100,12 @@ namespace Faerie::SubObject
 		return false;
 	}
 
-	bool HasContainerInInstanceRecursive_Stack(const FMassEntityManager& EntityManager,
-		const FMassEntityHandle Item, const TNotNull<const UFaerieItemStackContainer*> TestContainer)
+	bool HasContainerInInstance_Recursive(const FMassEntityManager& EntityManager,
+		const FMassEntityHandle Item, const TNotNull<const UFaerieItemContainerBase*> TestContainer)
 	{
-		if (auto* StacksFragment = ItemData::GetItemFragment<FFaerieChildStackFragment>(EntityManager, Item))
+		if (const FFaerieChildStackFragment* StacksFragment = ItemData::GetItemFragment<FFaerieChildStackFragment>(EntityManager, Item))
 		{
-			for (auto&& Slot : StacksFragment->Slots)
+			for (const FFaerieInlineStackContainer& Slot : StacksFragment->Slots)
 			{
 				if (IsValid(Slot.Stack) && Slot.Stack == TestContainer)
 				{
@@ -114,20 +114,15 @@ namespace Faerie::SubObject
 
 				for (auto It = Container::MutableItemRange(&EntityManager, Slot.Stack); It; ++It)
 				{
-					if (HasContainerInInstanceRecursive_Stack(EntityManager, *It, TestContainer))
+					if (HasContainerInInstance_Recursive(EntityManager, *It, TestContainer))
 					{
 						return true;
 					}
 				}
 			}
 		}
-		return false;
-	}
 
-	bool HasContainerInInstanceRecursive_Storage(const FMassEntityManager& EntityManager,
-		const FMassEntityHandle Item, const TNotNull<const UFaerieItemStorage*> TestContainer)
-	{
-		if (auto* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
+		if (const FFaerieItemStorageFragment* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
 		{
 			const TObjectPtr<UFaerieItemStorage>& ItemStorage = StorageFragment->Storage.Storage;
 			if (!IsValid(ItemStorage))
@@ -143,7 +138,7 @@ namespace Faerie::SubObject
 
 				for (auto It = Container::MutableItemRange(&EntityManager, ItemStorage); It; ++It)
 				{
-					if (HasContainerInInstanceRecursive_Storage(EntityManager, *It, TestContainer))
+					if (HasContainerInInstance_Recursive(EntityManager, *It, TestContainer))
 					{
 						return true;
 					}
@@ -154,192 +149,263 @@ namespace Faerie::SubObject
 		return false;
 	}
 
-	void GetContainersInInstanceDirect_All(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers)
+	void ForEachContainerInInstanceDirect_All(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate)
 	{
 		if (auto* StacksFragment = ItemData::GetItemFragment<FFaerieChildStackFragment>(EntityManager, Item))
 		{
-			for (auto&& Slot : StacksFragment->Slots)
+			for (const FFaerieInlineStackContainer& Slot : StacksFragment->Slots)
 			{
 				if (IsValid(Slot.Stack))
 				{
-					Containers.Add(Slot.Stack.Get());
-				}
-			}
-		}
-
-		if (auto* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
-		{
-			const TObjectPtr<UFaerieItemStorage>& ItemStorage = StorageFragment->Storage.Storage;
-			if (!IsValid(ItemStorage))
-			{
-				UE_LOGF(LogFaerieInventory, Error, "Storage invalid in ItemStorageFragment. This fragment should not contain a null container!")
-			}
-			else
-			{
-				Containers.Add(ItemStorage.Get());
-			}
-		}
-	}
-
-	void GetContainersInInstanceDirect_Stack(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<TNotNull<UFaerieItemStackContainer*>> Containers)
-	{
-		if (auto* StacksFragment = ItemData::GetItemFragment<FFaerieChildStackFragment>(EntityManager, Item))
-		{
-			for (auto&& Slot : StacksFragment->Slots)
-			{
-				if (IsValid(Slot.Stack))
-				{
-					Containers.Add(Slot.Stack);
-				}
-			}
-		}
-	}
-
-	void GetContainersInInstanceDirect_Storage(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<TNotNull<UFaerieItemStorage*>> Containers)
-	{
-		if (auto* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
-		{
-			const TObjectPtr<UFaerieItemStorage>& ItemStorage = StorageFragment->Storage.Storage;
-			if (!IsValid(ItemStorage))
-			{
-				UE_LOGF(LogFaerieInventory, Error, "Storage invalid in ItemStorageFragment. This fragment should not contain a null container!")
-			}
-			else
-			{
-				Containers.Add(ItemStorage);
-			}
-		}
-	}
-
-	void GetContainersInInstanceRecursive_All(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers)
-	{
-		/*
-		 * Most items will not contain more than 3 containers. That allows 1 storage and 2 slots or 3 slots,
-		 * which is more than most will have.
-		 */
-		TArray<TNotNull<UFaerieItemContainerBase*>, TInlineAllocator<3>> Children;
-		GetContainersInInstanceDirect_All(EntityManager, Item, Children);
-		for (auto&& Child : Children)
-		{
-			Containers.Add(Child);
-			for (auto It = Container::ItemRange(&EntityManager, Child); It; ++It)
-			{
-				GetContainersInInstanceRecursive_Stack(EntityManager, *It, Containers);
-			}
-		}
-	}
-
-	void GetContainersInInstanceRecursive_Stack(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<TNotNull<UFaerieItemStackContainer*>> Containers)
-	{
-		/*
-		 * Most items will not contain more than 3 containers.
-		 */
-		TArray<TNotNull<UFaerieItemStackContainer*>, TInlineAllocator<3>> Children;
-		GetContainersInInstanceDirect_Stack(EntityManager, Item, Children);
-		for (auto&& Child : Children)
-		{
-			Containers.Add(Child);
-			for (auto It = Container::ItemRange(&EntityManager, Child); It; ++It)
-			{
-				GetContainersInInstanceRecursive_Stack(EntityManager, *It, Containers);
-			}
-		}
-	}
-
-	void GetContainersInInstanceRecursive_Storage(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<TNotNull<UFaerieItemStorage*>> Containers)
-	{
-		/*
-		 * Most items will not contain more than 1 storage.
-		 */
-		TArray<TNotNull<UFaerieItemStorage*>, TInlineAllocator<1>> Children;
-		GetContainersInInstanceDirect_Storage(EntityManager, Item, Children);
-		for (auto&& Child : Children)
-		{
-			Containers.Add(Child);
-			for (auto It = Container::ItemRange(&EntityManager, Child); It; ++It)
-			{
-				GetContainersInInstanceRecursive_Storage(EntityManager, *It, Containers);
-			}
-		}
-	}
-
-	void GetContainersInInstanceDirect(const FMassEntityManager& EntityManager, const FMassEntityHandle Item,
-		TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers, const TNotNull<const UClass*> Class)
-	{
-		if (Class == UFaerieItemContainerBase::StaticClass())
-		{
-			GetContainersInInstanceDirect_All(EntityManager, Item, Containers);
-		}
-		else if (Class == UFaerieItemStackContainer::StaticClass())
-		{
-			GetContainersInInstanceDirect_Stack(EntityManager, Item, Containers);
-		}
-		else if (Class == UFaerieItemStorage::StaticClass())
-		{
-			GetContainersInInstanceDirect_Storage(EntityManager, Item, Containers);
-		}
-	}
-
-	void GetContainersInInstanceRecursive(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers, const TNotNull<const UClass*> Class)
-	{
-		if (Class == UFaerieItemContainerBase::StaticClass())
-		{
-			GetContainersInInstanceRecursive_All(EntityManager, Item, Containers);
-		}
-		else if (Class == UFaerieItemStackContainer::StaticClass())
-		{
-			GetContainersInInstanceRecursive_Stack(EntityManager, Item, Containers);
-		}
-		else if (Class == UFaerieItemStorage::StaticClass())
-		{
-			GetContainersInInstanceRecursive_Storage(EntityManager, Item, Containers);
-		}
-	}
-
-	void GetChildrenInItem(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<FFaerieItemProxy> OutProxies)
-	{
-		for (UFaerieItemContainerBase* Container : SubObject::Iterate(EntityManager, Item))
-		{
-			for (auto It = Container::ItemRange(&EntityManager, Container); It; ++It)
-			{
-				OutProxies.Add(It.GetPersistentProxy());
-			}
-		}
-	}
-
-	void GetChildrenInItemRecursive(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TAdderRef<FFaerieItemProxy> OutProxies)
-	{
-		TArray<FFaerieItemProxy> Children;
-		GetChildrenInItem(EntityManager, Item, Children);
-		for (auto&& Child : Children)
-		{
-			OutProxies.Add(Child);
-
-			const FMassEntityHandle ChildItem = Child.GetEntityHandle();
-			if (ItemData::IsMutable(EntityManager, ChildItem))
-			{
-				for (UFaerieItemContainerBase* Container : SubObject::Iterate(EntityManager, ChildItem))
-				{
-					for (auto It = Container::MutableItemRange(&EntityManager, Container); It; ++It)
+					if (Predicate(Slot.Stack.Get()) == EIteration::Break)
 					{
-						GetChildrenInItemRecursive(EntityManager, *It, OutProxies);
+						return;
+					}
+				}
+			}
+		}
+
+		if (auto* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
+		{
+			const TObjectPtr<UFaerieItemStorage>& ItemStorage = StorageFragment->Storage.Storage;
+			if (!IsValid(ItemStorage))
+			{
+				UE_LOGF(LogFaerieInventory, Error, "Storage invalid in ItemStorageFragment. This fragment should not contain a null container!")
+			}
+			else
+			{
+				if (Predicate(ItemStorage.Get()) == EIteration::Break)
+				{
+					return;
+				}
+			}
+		}
+	}
+
+	void ForEachContainerInInstanceDirect_Stack(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStackContainer*>)>& Predicate)
+	{
+		if (auto* StacksFragment = ItemData::GetItemFragment<FFaerieChildStackFragment>(EntityManager, Item))
+		{
+			for (const FFaerieInlineStackContainer& Slot : StacksFragment->Slots)
+			{
+				if (IsValid(Slot.Stack))
+				{
+					if (Predicate(Slot.Stack) == EIteration::Break)
+					{
+						return;
 					}
 				}
 			}
 		}
 	}
 
+	void ForEachContainerInInstanceDirect_Storage(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStorage*>)>& Predicate)
+	{
+		if (auto* StorageFragment = ItemData::GetItemFragment<FFaerieItemStorageFragment>(EntityManager, Item))
+		{
+			const TObjectPtr<UFaerieItemStorage>& ItemStorage = StorageFragment->Storage.Storage;
+			if (!IsValid(ItemStorage))
+			{
+				UE_LOGF(LogFaerieInventory, Error, "Storage invalid in ItemStorageFragment. This fragment should not contain a null container!")
+			}
+			else
+			{
+				if (Predicate(ItemStorage) == EIteration::Break)
+				{
+					return;
+				}
+			}
+		}
+	}
+
+	void ForEachContainerInInstanceRecursive_All(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate)
+	{
+		ForEachContainerInInstanceDirect_All(EntityManager, Item,
+			[&Predicate, &EntityManager](const TNotNull<UFaerieItemContainerBase*>& Child)
+			{
+				if (Predicate(Child) == EIteration::Break)
+				{
+					return EIteration::Break;
+				}
+
+				bool ShortCircuit = false;
+				for (auto It = Container::ItemRange(&EntityManager, Child); It; ++It)
+				{
+					ForEachContainerInInstanceRecursive_All(EntityManager, *It,
+						[Predicate, &ShortCircuit](const TNotNull<UFaerieItemContainerBase*> Container)
+						{
+							if (Predicate(Container) == EIteration::Break)
+							{
+								ShortCircuit = true;
+								return EIteration::Break;
+							}
+							return EIteration::Continue;
+						});
+					if (ShortCircuit) return EIteration::Break;
+				}
+				return EIteration::Continue;
+			});
+	}
+
+	void ForEachContainerInInstanceRecursive_Stack(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStackContainer*>)>& Predicate)
+	{
+		ForEachContainerInInstanceDirect_All(EntityManager, Item,
+			[&Predicate, &EntityManager](const TNotNull<UFaerieItemContainerBase*>& Child)
+			{
+				if (UFaerieItemStackContainer* AsStack = Cast<UFaerieItemStackContainer>(Child))
+				{
+					if (Predicate(AsStack) == EIteration::Break)
+					{
+						return EIteration::Break;
+					}
+				}
+
+				bool ShortCircuit = false;
+				for (auto It = Container::ItemRange(&EntityManager, Child); It; ++It)
+				{
+					ForEachContainerInInstanceRecursive_Stack(EntityManager, *It,
+						[Predicate, &ShortCircuit](const TNotNull<UFaerieItemStackContainer*> Container)
+						{
+							if (Predicate(Container) == EIteration::Break)
+							{
+								ShortCircuit = true;
+								return EIteration::Break;
+							}
+							return EIteration::Continue;
+						});
+					if (ShortCircuit) return EIteration::Break;
+				}
+				return EIteration::Continue;
+			});
+	}
+
+	void ForEachContainerInInstanceRecursive_Storage(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStorage*>)>& Predicate)
+	{
+		/*
+		 * Most items will not contain more than 1 storage.
+		 */
+		TArray<TNotNull<UFaerieItemContainerBase*>, TInlineAllocator<3>> Children;
+		ForEachContainerInInstanceDirect_All(EntityManager, Item,
+			[&Predicate, &EntityManager](const TNotNull<UFaerieItemContainerBase*> Child)
+			{
+				if (UFaerieItemStorage* AsStorage = Cast<UFaerieItemStorage>(Child))
+				{
+					if (Predicate(AsStorage) == EIteration::Break)
+					{
+						return EIteration::Break;
+					}
+				}
+
+				bool ShortCircuit = false;
+
+				for (auto It = Container::ItemRange(&EntityManager, Child); It; ++It)
+				{
+					ForEachContainerInInstanceRecursive_Storage(EntityManager, *It, [Predicate, &ShortCircuit](const TNotNull<UFaerieItemStorage*> Container)
+						{
+							if (Predicate(Container) == EIteration::Break)
+							{
+								ShortCircuit = true;
+								return EIteration::Break;
+							}
+							return EIteration::Continue;
+						});
+					if (ShortCircuit) return EIteration::Break;
+				}
+				return EIteration::Continue;
+			});
+	}
+
+	void ForEachContainerInInstanceDirect(const FMassEntityManager& EntityManager, const FMassEntityHandle Item,
+		const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate, const TNotNull<const UClass*> Class)
+	{
+		if (Class == UFaerieItemContainerBase::StaticClass())
+		{
+			ForEachContainerInInstanceDirect_All(EntityManager, Item,
+				[&Predicate](const TNotNull<UFaerieItemContainerBase*> Container) { return Predicate(Container); });
+		}
+		else if (Class == UFaerieItemStackContainer::StaticClass())
+		{
+			ForEachContainerInInstanceDirect_Stack(EntityManager, Item,
+				[&Predicate](const TNotNull<UFaerieItemStackContainer*> Container) { return Predicate(Container); });
+		}
+		else if (Class == UFaerieItemStorage::StaticClass())
+		{
+			ForEachContainerInInstanceDirect_Storage(EntityManager, Item,
+				[&Predicate](const TNotNull<UFaerieItemStorage*> Container) { return Predicate(Container); });
+		}
+	}
+
+	void ForEachContainerInInstanceRecursive(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate, const TNotNull<const UClass*> Class)
+	{
+		if (Class == UFaerieItemContainerBase::StaticClass())
+		{
+			ForEachContainerInInstanceRecursive_All(EntityManager, Item,
+				[&Predicate](const TNotNull<UFaerieItemContainerBase*> Container) { return Predicate(Container); });
+		}
+		else if (Class == UFaerieItemStackContainer::StaticClass())
+		{
+			ForEachContainerInInstanceRecursive_Stack(EntityManager, Item,
+				[&Predicate](const TNotNull<UFaerieItemStackContainer*> Container) { return Predicate(Container); });
+		}
+		else if (Class == UFaerieItemStorage::StaticClass())
+		{
+			ForEachContainerInInstanceRecursive_Storage(EntityManager, Item,
+				[&Predicate](const TNotNull<UFaerieItemStorage*> Container) { return Predicate(Container); });
+		}
+	}
+
+	void GetChildrenInItem(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(const FFaerieItemProxy&)>& Predicate)
+	{
+		for (UFaerieItemContainerBase* Container : SubObject::Iterate(EntityManager, Item))
+		{
+			for (auto It = Container::ItemRange(&EntityManager, Container); It; ++It)
+			{
+				if (Predicate(Container->Proxy(EntityManager, It.GetEntityHandle())) == EIteration::Break)
+				{
+					return;
+				}
+			}
+		}
+	}
+
+	void GetChildrenInItemRecursive(const FMassEntityManager& EntityManager, const FMassEntityHandle Item, const TFunctionRef<EIteration(const FFaerieItemProxy&)>& Predicate)
+	{
+		GetChildrenInItem(EntityManager, Item,
+			[&EntityManager, Predicate](const FFaerieItemProxy& Child)
+			{
+				if (Predicate(Child) == EIteration::Break)
+				{
+					return EIteration::Break;
+				}
+
+				const FMassEntityHandle ChildItem = Child.GetEntityHandle();
+				if (ItemData::IsMutable(EntityManager, ChildItem))
+				{
+					for (UFaerieItemContainerBase* Container : SubObject::Iterate(EntityManager, ChildItem))
+					{
+						for (auto It = Container::MutableItemRange(&EntityManager, Container); It; ++It)
+						{
+							GetChildrenInItemRecursive(EntityManager, *It, Predicate);
+						}
+					}
+				}
+				return EIteration::Continue;
+			});
+	}
+
 	static TArray<TNotNull<UFaerieItemContainerBase*>> GetAllContainersInItem_Inline(const FMassEntityManager& EntityManager, const FMassEntityHandle Item)
 	{
 		TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
-		GetContainersInInstanceDirect<UFaerieItemContainerBase>(EntityManager, Item, Containers);
+		ForEachContainerInInstanceDirect_All(EntityManager, Item,
+			[&Containers](const TNotNull<UFaerieItemContainerBase*> Container){ Containers.Add(Container); return EIteration::Continue; });
 		return Containers;
 	}
 
 	static TArray<TNotNull<UFaerieItemContainerBase*>> GetAllContainersInItemRecursive_Inline(const FMassEntityManager& EntityManager, const FMassEntityHandle Item)
 	{
 		TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
-		GetContainersInInstanceRecursive<UFaerieItemContainerBase>(EntityManager, Item, Containers);
+		ForEachContainerInInstanceRecursive_All(EntityManager, Item,
+			[&Containers](const TNotNull<UFaerieItemContainerBase*> Container){ Containers.Add(Container); return EIteration::Continue; });
 		return Containers;
 	}
 
@@ -348,27 +414,27 @@ namespace Faerie::SubObject
 		TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
 		if (Item.HasEntityManager())
 		{
-			GetContainersInInstanceDirect<UFaerieItemContainerBase>(*Item.GetEntityManager(), Item.GetEntityHandle(), Containers);
+			ForEachContainerInInstanceDirect_All(*Item.GetEntityManager(), Item.GetEntityHandle(),
+				[&Containers](const TNotNull<UFaerieItemContainerBase*> Container){ Containers.Add(Container); return EIteration::Continue; });
 		}
 		else
 		{
-			//GetTemplateContainersInInstanceDirect(Item.GetItemPtr(), Containers);
+			//GetTemplateContainersInInstanceDirect(Item.GetItemAsset(), Containers);
 		}
 		return Containers;
 	}
 
 	static TArray<TNotNull<UFaerieItemContainerBase*>> GetAllContainersInItemRecursive_Inline(const FFaerieItemProxy& Item)
 	{
-		TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
 		if (Item.HasEntityManager())
 		{
-			GetContainersInInstanceRecursive<UFaerieItemContainerBase>(*Item.GetEntityManager(), Item.GetEntityHandle(), Containers);
+			return GetAllContainersInItemRecursive_Inline(*Item.GetEntityManager(), Item.GetEntityHandle());
 		}
 		else
 		{
-			//GetTemplateContainersInInstanceRecursive(Item.GetItemPtr(), Containers);
+			//GetTemplateContainersInInstanceRecursive(Item.GetItemAsset(), Containers);
 		}
-		return Containers;
+		return {};
 	}
 
 	FContainerIterator::FContainerIterator(const FMassEntityManager& EntityManager, const FMassEntityHandle Item)
@@ -393,6 +459,6 @@ namespace Faerie::SubObject
 		Iterator(Containers.CreateIterator()) {}
 
 	FRecursiveContainerIterator::FRecursiveContainerIterator(const FFaerieItemProxy& Item)
-	: Containers(GetAllContainersInItemRecursive_Inline(Item)),
-	  Iterator(Containers.CreateIterator()) {}
+	  : Containers(GetAllContainersInItemRecursive_Inline(Item)),
+		Iterator(Containers.CreateIterator()) {}
 }

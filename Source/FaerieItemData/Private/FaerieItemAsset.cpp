@@ -205,10 +205,13 @@ bool UFaerieItemAsset::HasDefaultFragment(const TNotNull<const UScriptStruct*> S
 			{
 				if (const FFaerieMassItemObject* ReferenceFragment = MassFragments[i].GetPtr<FFaerieMassItemObject>())
 				{
-					// Recurse our search into the referenced asset.
-					if (ReferenceFragment->ItemAsset->HasDefaultFragment(StructType, ReferenceType))
+					if (ReferenceFragment->ItemAsset)
 					{
-						return true;
+						// Recurse our search into the referenced asset.
+						if (ReferenceFragment->ItemAsset->HasDefaultFragment(StructType, ReferenceType))
+						{
+							return true;
+						}
 					}
 				}
 			}
@@ -237,8 +240,11 @@ FConstStructView UFaerieItemAsset::GetDefaultFragment(const TNotNull<const UScri
 		{
 			if (const FFaerieMassItemObject* ReferenceFragment = MassFragments[i].GetPtr<FFaerieMassItemObject>())
 			{
-				// Recurse our search into the referenced asset.
-				return ReferenceFragment->ItemAsset->GetDefaultFragment(StructType, ReferenceType);
+				if (ReferenceFragment->ItemAsset)
+				{
+					// Recurse our search into the referenced asset.
+                    return ReferenceFragment->ItemAsset->GetDefaultFragment(StructType, ReferenceType);
+				}
 			}
 		}
 	}

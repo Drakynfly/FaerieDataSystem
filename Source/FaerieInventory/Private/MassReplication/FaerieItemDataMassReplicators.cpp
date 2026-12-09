@@ -48,7 +48,7 @@ void UFaerieItemDataCreationReplicator::ProcessEntities(FMassExecutionContext& C
 
 	FMassEntityManager& Manager = Context.GetEntityManagerChecked();
 
-	for (FMassExecutionContext::FEntityIterator EntityIt = Context.CreateEntityIterator(); EntityIt; ++EntityIt)
+	for (FMassExecutionContext::FSparseEntityIterator EntityIt = Context.CreateSparseEntityIterator(); EntityIt; ++EntityIt)
 	{
 		// Build Item Instance from mass views.
 		const FMassEntityHandle Entity = EntityIt.GetEntityHandle();
@@ -57,11 +57,10 @@ void UFaerieItemDataCreationReplicator::ProcessEntities(FMassExecutionContext& C
 		// Create view for each dirty fragment.
 		TArray<FConstStructView> FragmentViews;
 
-		const FMassArchetypeHandle Archetype = Manager.GetArchetypeForEntity(Entity);
-		Manager.ForEachArchetypeElementType(Archetype,
-			[Entity, &Manager, &FragmentViews](const UScriptStruct* FragmentType)
+		ItemData::ForEachEntityElementType(Manager, Entity,
+			[Entity, &Manager, &FragmentViews](const UScriptStruct* ElementType)
 			{
-				if (const ItemData::FMassTypeTraitsInterface* Traits = ItemData::GetMassTraitsInterface(FragmentType))
+				if (const ItemData::FMassTypeTraitsInterface* Traits = ItemData::GetMassTraitsInterface(ElementType))
 				{
 					if (!Traits->Replicated)
 					{
@@ -70,7 +69,7 @@ void UFaerieItemDataCreationReplicator::ProcessEntities(FMassExecutionContext& C
 					}
 				}
 
-				if (const FConstStructView FragmentView = ItemData::GetItemFragment(Manager, Entity, FragmentType);
+				if (const FConstStructView FragmentView = ItemData::GetItemFragment(Manager, Entity, ElementType);
 					FragmentView.IsValid())
 				{
 					FragmentViews.Add(FragmentView);

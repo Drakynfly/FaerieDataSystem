@@ -24,10 +24,7 @@ namespace Faerie::ItemData
 		// Get the number of copies this view may access.
 		virtual int32 GetCopies() const = 0;
 	};
-}
 
-namespace Faerie::ItemData
-{
 	// Literal item data proxy interface for data on the stack
 	struct FScopeProxy final : public IViewBase
 	{

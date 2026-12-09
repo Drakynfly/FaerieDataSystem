@@ -39,8 +39,9 @@ namespace Faerie::ItemData
 	[[nodiscard]] FAE_API FMassEntityHandle InitializeItemEntity(FMassEntityManager& EntityManager, const FMassTagBitSet& Tags, TArray<FInstancedStruct>&& Fragments);
 	[[nodiscard]] FAE_API FMassEntityHandle InitializeItemEntity(FMassEntityManager& EntityManager, const FMassTagBitSet& Tags, TConstArrayView<FInstancedStruct> Fragments);
 
-	// Note: Destroying entities is not part of the core entity API. The built-in destruction utility is provided by UFaerieItemDestructionProcessor.
+	FAE_API FMassEntityHandle DuplicateItemEntity(FMassEntityManager& EntityManager, FMassEntityHandle Item);
 
+	// Note: Destroying entities is not part of the core entity API. The built-in destruction utility is provided by UFaerieItemDestructionProcessor.
 
 	//~								~//
 	//~		ITEM ENTITY MUTATION	~//

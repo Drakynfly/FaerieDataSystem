@@ -26,13 +26,10 @@ int32 UFaerieCommonExtensionUtils::GetContainerStackLimit(UFaerieItemContainerBa
 		return 0;
 	}
 
-	FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(World);
-
-	if (const FConstStructView LimitData = Container->ReadContainerData(EntityManager,
-		FFaerieItemContainerCountLimit::StaticStruct(), true);
-		LimitData.IsValid())
+	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(World);
+	if (const FFaerieItemContainerCountLimit* LimitData = Container->ReadContainerData<FFaerieItemContainerCountLimit>(EntityManager, true))
 	{
-		return LimitData.Get<FFaerieItemContainerCountLimit>().GetMaxInstanceCount();
+		return LimitData->GetMaxInstanceCount();
 	}
 	return ItemData::UnlimitedStack;
 }

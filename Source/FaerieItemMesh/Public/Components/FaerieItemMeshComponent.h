@@ -110,6 +110,9 @@ protected:
 	UPROPERTY(EditAnywhere, ReplicatedUsing = "OnRep_PreferredTag", BlueprintReadOnly, Category = "Config", meta = (Categories = "MeshPurpose"))
 	FGameplayTag PreferredTag;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config")
+	TEnumAsByte<ECollisionEnabled::Type> CollisionType = ECollisionEnabled::QueryAndPhysics;
+
 	// If MeshData contains this type, it will be used.
 	// Otherwise, they will be chosen in the order static->dynamic->skeletal.
 	// @todo this doesn't work, as MeshData almost always only contains a single value unless SetItemMesh is manually called.

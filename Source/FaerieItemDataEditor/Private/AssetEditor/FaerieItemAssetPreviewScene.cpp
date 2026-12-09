@@ -131,7 +131,7 @@ namespace Faerie::Editor
 			ItemMeshComponent->ClearItemMesh();
 		}
 
-		const UFaerieItemAsset* FaerieItem = ItemProxy.GetItemPtr();
+		const UFaerieItemAsset* FaerieItem = ItemProxy.GetItemAsset();
 		if (!IsValid(FaerieItem)) return;
 
 		auto ProxyClassFragment = FaerieItem->GetDefaultFragment<FFaerieProxyActorFragment>();

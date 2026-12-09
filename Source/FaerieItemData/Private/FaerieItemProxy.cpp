@@ -23,7 +23,7 @@ bool FFaerieItemProxy::IsMutable() const
 	}
 
 #if WITH_EDITOR
-	if (const UFaerieItemAsset* ItemAsset = GetItemPtr())
+	if (const UFaerieItemAsset* ItemAsset = GetItemAsset())
 	{
 		return ItemAsset->GetCanMutate();
 	}
@@ -70,7 +70,7 @@ FMassEntityHandle FFaerieItemProxy::GetEntityHandle() const
 }
 
 #if WITH_EDITOR
-const UFaerieItemAsset* FFaerieItemProxy::GetItemPtr() const
+const UFaerieItemAsset* FFaerieItemProxy::GetItemAsset() const
 {
 	if (!ProxyObject && !ValidWithoutProxyObject)
 	{

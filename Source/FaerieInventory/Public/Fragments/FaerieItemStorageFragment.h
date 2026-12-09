@@ -94,17 +94,6 @@ struct FFaerieChildStackFragment : public FFaerieMassConstSharedFragment
 ____FAERIE_FRAGMENT_DECL(FFaerieChildStackFragment)
 };
 
-USTRUCT()
-struct FFaerieChildStackFragmentSaveData : public FFaerieItemFragmentSaveData
-{
-	GENERATED_BODY()
-
-	virtual const UScriptStruct* GetFragmentType() const override { return FFaerieChildStackFragment::StaticStruct(); }
-
-	UPROPERTY()
-	TArray<FInstancedStruct> Stacks;
-};
-
 template<>
 struct TMassFragmentTraits<FFaerieChildStackFragment> final
 {
@@ -121,4 +110,15 @@ struct Faerie::ItemData::TMassTypeTraits<FFaerieChildStackFragment> : TMassTypeT
 	{
 		RequiresMutable = true
 	};
+};
+
+USTRUCT()
+struct FFaerieChildStackFragmentSaveData : public FFaerieItemFragmentSaveData
+{
+	GENERATED_BODY()
+
+	virtual const UScriptStruct* GetFragmentType() const override { return FFaerieChildStackFragment::StaticStruct(); }
+
+	UPROPERTY()
+	TArray<FInstancedStruct> Stacks;
 };

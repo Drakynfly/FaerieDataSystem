@@ -26,8 +26,8 @@ public:
 	//~ Faerie::ItemData::IViewBase
 
 	//~ IFaerieContainerProxy
+	UE_REWRITE virtual UFaerieItemContainerBase* Proxy_GetContainer() const override { return (UFaerieItemContainerBase*)GetItemStorage(); }
 	UE_REWRITE virtual FFaerieAddress Proxy_GetAddress() const override { return Address; }
-	UE_REWRITE virtual FFaerieItemNetworkHandle Proxy_GetNetworkHandle() const override { return GetNetworkHandle(); }
 	//~ IFaerieContainerProxy
 
 	UE_REWRITE FFaerieAddress GetAddress() const { return Address; }

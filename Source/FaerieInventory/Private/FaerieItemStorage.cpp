@@ -2,6 +2,7 @@
 
 #include "FaerieItemStorage.h"
 #include "FaerieContainerEvent.h"
+#include "FaerieInventoryGlobals.h"
 #include "FaerieInventoryLog.h"
 #include "FaerieItemDestructionProcessor.h"
 #include "FaerieItemStorageIterators.h"
@@ -394,6 +395,39 @@ const FFaerieStorageEntry* UFaerieItemStorage::FindEntry(const FMassEntityHandle
 	return nullptr;
 }
 
+const FFaerieStorageEntry* UFaerieItemStorage::FindMergeableEntry(const FMassEntityManager& EntityManager, const FMassEntityHandle Item) const
+{
+	if (ItemData::IsMutable(EntityManager, Item))
+	{
+		// Mutable items are never mergeable.
+		return nullptr;
+	}
+
+	for (const FFaerieStorageEntry& Entry : EntryMap)
+	{
+		const FMassEntityHandle EntryItem = Entry.GetEntityHandle();
+
+		if (Item == EntryItem)
+		{
+			// Same entity, obviously mergeable.
+			return &Entry;
+		}
+
+		if (ItemData::IsMutable(EntityManager, EntryItem))
+		{
+			// Mutable items are never mergeable.
+			continue;
+		}
+
+		if (ItemData::ComparePrimaryIdentifiers(EntityManager, Item, EntryItem))
+		{
+			return &Entry;
+		}
+	}
+
+	return nullptr;
+}
+
 UObject* UFaerieItemStorage::GetEntryProxyImpl(const FMassEntityManager& EntityManager, const FFaerieEntryKey Key) const
 {
 	// Don't create proxies for invalid keys.
@@ -480,25 +514,16 @@ UFaerieItemStackProxy* UFaerieItemStorage::GetStackProxyImpl(const FFaerieAddres
 
 Container::FContainerEventPayload UFaerieItemStorage::AddStackImplNoBroadcast(FMassEntityManager& EntityManager, const TValid<const FFaerieUnownedItemStack&> ItemStack, const bool ForceNewStack)
 {
-	static auto FindExistingEntry = [](FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemStorage*> Storage, const FMassEntityHandle Item) -> const FFaerieStorageEntry*
-		{
-			if (!ItemData::IsMutable(EntityManager, Item))
-			{
-				return Storage->FindEntry(Item);
-			}
-			return nullptr;
-		};
-
 	const FMassEntityHandle Item = ValidGet(ItemStack).Item;
 	const int32 Copies = ValidGet(ItemStack).Copies;
 
-	if (const FFaerieStorageEntry* const ExistingEntry = FindExistingEntry(EntityManager, this, Item))
+	if (const FFaerieStorageEntry* const MergeableEntry = FindMergeableEntry(EntityManager, Item))
 	{
 		// Setup Log for this event
-		Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeAddedCopies(this, Item, Copies, ExistingEntry->GetKey(), {});
+		Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeAddedCopies(this, MergeableEntry->GetEntityHandle(), Copies, MergeableEntry->GetKey(), {});
 
 		// Try to fill up the stacks of existing entries first, before creating a new entry.
-		FFaerieStorageEntry::FReadWriteAccess Handle = ExistingEntry->GetReadWriteAccess(EntryMap);
+		FFaerieStorageEntry::FReadWriteAccess Handle = MergeableEntry->GetReadWriteAccess(EntryMap);
 		if (ForceNewStack)
 		{
 			Handle.AddToNewStacks(Copies, Event.AddressesTouched);
@@ -508,16 +533,20 @@ Container::FContainerEventPayload UFaerieItemStorage::AddStackImplNoBroadcast(FM
 			Handle.AddToAnyStack(Copies, Event.AddressesTouched);
 		}
 		Server_PostContentChanged(Handle.Get(), Event);
+
+		if (MergeableEntry->GetEntityHandle() != Item)
+		{
+			// Mark entity for destruction, as it's stack has been merged with our existing one.
+			ItemData::MarkItemAsGarbage(EntityManager, Item);
+		}
+
 		return Event;
 	}
 
 	// Setup Log for this event
 	Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeNewStack(this, Item, Copies, KeyGen.NextKey(), {});
 
-	if (ItemData::IsMutable(EntityManager, Item))
-	{
-		Container::TakeOwnership(EntityManager, this, Item);
-	}
+	Container::TakeOwnership(EntityManager, this, Item);
 
 	const int32 StackLimit = Container::GetItemStackLimit(EntityManager, Item);
 	const FFaerieStorageEntry NewEntry ( Event.EntryTouched, Item, StackLimit, Copies, Event.AddressesTouched );
@@ -557,14 +586,18 @@ Container::FContainerEventPayload UFaerieItemStorage::RemoveFromEntryImplNoBroad
 		{
 			Event.Copies = Sum;
 			Handle->CopyAddresses(Event.AddressesTouched);
-			if (ItemData::IsMutable(EntityManager, Event.Item))
-			{
-				Container::ReleaseOwnership(EntityManager, this, Event.Item);
-			}
+			Container::ReleaseOwnership(EntityManager, this, Event.Item);
 			Event.EntryRemoved = true;
 		}
 		else // Remove part of the entry
 		{
+			if (Container::TakeOwnershipOfImmutableStacks)
+			{
+				// We need to emit a copy of the item without the owning item fragment.
+				Event.Item = ItemData::DuplicateItemEntity(EntityManager, Event.Item);
+				Container::ReleaseOwnership(EntityManager, this, Event.Item);
+			}
+
 			Event.Copies = FMath::Clamp(Amount, 1, Sum-1);
 			Handle.RemoveFromAnyStack(Event.Copies, Event.AddressesTouched);
 		}
@@ -607,10 +640,7 @@ Container::FContainerEventPayload UFaerieItemStorage::RemoveFromStackImplNoBroad
 			// If removing this stack would remove all reference to this item, release and exit so we can remove the entry.
 			if (Handle->IsOnlyStack(Stack))
 			{
-				if (ItemData::IsMutable(EntityManager, Handle->GetEntityHandle()))
-				{
-					Container::ReleaseOwnership(EntityManager, this, Handle->GetEntityHandle());
-				}
+				Container::ReleaseOwnership(EntityManager, this, Handle->GetEntityHandle());
 				Event.EntryRemoved = true;
 			}
 			else
@@ -651,8 +681,8 @@ Container::FContainerEventPayload UFaerieItemStorage::RemoveFromEntryImpl(FMassE
 	SCOPE_CYCLE_COUNTER(STAT_Storage_Remove);
 
 	// RemoveEntryImpl should not be called with unvalidated parameters.
-	checkSlow(Faerie::ItemData::IsValidStackAmount(Amount));
-	checkSlow(Reason.MatchesTag(Faerie::Inventory::Tags::RemovalBase))
+	checkSlow(ItemData::IsValidStackAmount(Amount));
+	checkSlow(Reason.MatchesTag(Inventory::Tags::RemovalBase))
 
 	const Container::FContainerEventPayload Event = RemoveFromEntryImplNoBroadcast(EntityManager, Entry, Amount, Reason);
 
@@ -673,8 +703,8 @@ Container::FContainerEventPayload UFaerieItemStorage::RemoveFromStackImpl(FMassE
 	SCOPE_CYCLE_COUNTER(STAT_Storage_Remove);
 
 	// RemoveFromStackImpl should not be called with unvalidated parameters.
-	checkSlow(Faerie::ItemData::IsValidStackAmount(Amount));
-	checkSlow(Reason.MatchesTag(Faerie::Inventory::Tags::RemovalBase))
+	checkSlow(ItemData::IsValidStackAmount(Amount));
+	checkSlow(Reason.MatchesTag(Inventory::Tags::RemovalBase))
 
 	const Container::FContainerEventPayload Event = RemoveFromStackImplNoBroadcast(EntityManager, Entry, Stack, Amount, Reason);
 
@@ -1262,7 +1292,7 @@ bool UFaerieItemStorage::CanAddStack(const FMassEntityManager& EntityManager, co
 	}
 
 	// Prevent recursive storage: don't allow adding an item that contains ourself.
-	if (SubObject::HasContainerInInstanceRecursive_Storage(EntityManager, Item, this))
+	if (SubObject::HasContainerInInstance_Recursive(EntityManager, Item, this))
 	{
 		return false;
 	}
@@ -1290,10 +1320,10 @@ bool UFaerieItemStorage::CanAddStacks(const FMassEntityManager& EntityManager, c
 		}
 
 		// Prevent recursive storage: don't allow adding an item that contains ourself.
-		if (SubObject::HasContainerInInstanceRecursive_Storage(EntityManager, Item, this))
-		{
-			return false;
-		}
+		if (SubObject::HasContainerInInstance_Recursive(EntityManager, Item, this))
+        {
+            return false;
+        }
 	}
 
 	return AllowsAddition(EntityManager, Proxies, Args, true);
@@ -1318,7 +1348,7 @@ bool UFaerieItemStorage::CanAddStacks(const FMassEntityManager& EntityManager,
 		}
 
 		// Prevent recursive storage: don't allow adding an item that contains ourself.
-		if (SubObject::HasContainerInInstanceRecursive_Storage(EntityManager, Item, this))
+		if (SubObject::HasContainerInInstance_Recursive(EntityManager, Item, this))
 		{
 			return false;
 		}
@@ -1725,7 +1755,6 @@ void UFaerieItemStorage::Clear(FMassEntityManager& EntityManager, FFaerieInvento
 			continue;
 		}
 
-		// RemoveFromEntryImplNoBroadcast should not be called with unvalidated parameters.
 		Events.Add(RemoveFromEntryImplNoBroadcast(EntityManager, Entry, ItemData::EntireStack, Reason));
 	}
 

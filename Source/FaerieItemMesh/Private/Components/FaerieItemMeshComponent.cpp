@@ -109,10 +109,13 @@ void UFaerieItemMeshComponent::LoadMeshFromSource(const bool Async, const bool C
 	if (!IsValid(MeshSubsystem))
 	{
 #if WITH_EDITOR
-		// @todo: this is a hack to allow the editor to load meshes when world subsystems aren't available...
-		auto Loader = GetMutableDefault<UFaerieItemMeshLoader>();
-		Loader->LoadMeshFromAssetSynchronous(SourceProxy.GetItemPtr(), PreferredTag, MeshData);
-		RebuildMesh();
+		if (const UFaerieItemAsset* ItemAsset = SourceProxy.GetItemAsset())
+		{
+			// @todo: this is a hack to allow the editor to load meshes when world subsystems aren't available...
+			auto Loader = GetMutableDefault<UFaerieItemMeshLoader>();
+			Loader->LoadMeshFromAssetSynchronous(ItemAsset, PreferredTag, MeshData);
+			RebuildMesh();
+		}
 #endif
 		return;
 	}
@@ -261,6 +264,7 @@ void UFaerieItemMeshComponent::RebuildMesh()
 	case EItemMeshType::Static:
 		if (UStaticMeshComponent* StaticMesh = Cast<UStaticMeshComponent>(MeshComponent))
 		{
+			StaticMesh->SetCollisionEnabled(CollisionType);
 			StaticMesh->SetStaticMesh(MeshData.GetStatic_Unsafe());
 			for (int32 i = 0; i < MeshData.Materials.Num(); ++i)
 			{
@@ -275,6 +279,8 @@ void UFaerieItemMeshComponent::RebuildMesh()
 	case EItemMeshType::Skeletal:
 		if (USkeletalMeshComponent* SkeletalMesh = Cast<USkeletalMeshComponent>(MeshComponent))
 		{
+			SkeletalMesh->SetCollisionEnabled(CollisionType);
+
 			auto&& Skeletal = MeshData.GetSkeletal();
 			SkeletalMesh->SetSkeletalMesh(ConstCast(Skeletal.Mesh));
 

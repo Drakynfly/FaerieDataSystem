@@ -79,6 +79,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Faerie|ItemData", meta = (DisplayName = "Get Item Copies"))
 	static int32 GetProxyCopies(const FFaerieItemProxy& Proxy);
 
+	// Create a debug string to check what item a proxy contains.
+	UFUNCTION(BlueprintPure, Category = "Faerie|ItemData")
+	static FString GetProxyDebugString(const FFaerieItemProxy& Proxy);
+
 	/**
 	 * Test if an item is mutable
 	 */

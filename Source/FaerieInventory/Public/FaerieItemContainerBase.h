@@ -110,11 +110,11 @@ public:
 	void Remove(int32 Index);
 	void Reset();
 
-	void ForEach(const TFunctionRef<Faerie::Utils::EIteratorFunctorReturn(FConstStructView)>& Functor) const;
-	void ForEachMutable(const TFunctionRef<Faerie::Utils::EIteratorFunctorReturn(FStructView)>& Functor);
+	void ForEach(const TFunctionRef<EIteration(FConstStructView)>& Functor) const;
+	void ForEachMutable(const TFunctionRef<EIteration(FStructView)>& Functor);
 
-	void ForEach_Recursive(const TFunctionRef<Faerie::Utils::EIteratorFunctorReturn(FConstStructView)>& Functor, bool& RecursingParents) const;
-	void ForEachMutable_Recursive(const TFunctionRef<Faerie::Utils::EIteratorFunctorReturn(FStructView)>& Functor, bool& RecursingParents);
+	void ForEach_Recursive(const TFunctionRef<EIteration(FConstStructView)>& Functor, bool& RecursingParents) const;
+	void ForEachMutable_Recursive(const TFunctionRef<EIteration(FStructView)>& Functor, bool& RecursingParents);
 };
 
 UINTERFACE()
@@ -287,6 +287,9 @@ protected:
 
 	UFUNCTION(BlueprintCallable, Category = "Faerie|ItemContainer")
 	bool CanRelease(const FFaerieItemProxy& Proxy, FFaerieInventoryTag Reason) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Faerie|ItemContainer")
+	FFaerieUnownedItemStack ReleaseCopies(const FFaerieItemProxy& Proxy, FFaerieInventoryTag Reason, int32 Copies);
 
 
 	/**------------------------------*/

@@ -28,6 +28,7 @@ UFaerieItemDestructionProcessor::UFaerieItemDestructionProcessor()
 	// We are after the cleanup pass, so events still have valid item data for post-removal events.
 	ExecutionOrder.ExecuteAfter.Add(ItemData::EventCleanup);
 }
+
 void UFaerieItemDestructionProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
 	EntityQuery.AddSparseRequirement<ItemData::FMarkedAsGarbage>(EMassFragmentPresence::All);
@@ -38,6 +39,9 @@ void UFaerieItemDestructionProcessor::Execute(FMassEntityManager& EntityManager,
 	// Destroy the items that were marked since last pass.
 	EntityQuery.ForEachEntityChunk(Context, [](FMassExecutionContext& InContext)
 	{
-		InContext.Defer().DestroyEntities(InContext.GetEntities());
+		for (FMassExecutionContext::FSparseEntityIterator It = InContext.CreateSparseEntityIterator(); It; ++It)
+		{
+			InContext.Defer().DestroyEntity(It.GetEntityHandle());
+		}
 	});
 }

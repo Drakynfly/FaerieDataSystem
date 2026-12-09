@@ -48,6 +48,11 @@ struct FFaerieStackContainerContent
 	int32 Copies = 0;
 };
 
+namespace Faerie::Container
+{
+	using FContentEvent = TMulticastDelegate<void(const FFaerieItemProxy&, FFaerieInventoryTag)>;
+}
+
 /**
  * A basic item container that stores and replicates a single stack of an item.
  */
@@ -101,8 +106,8 @@ public:
 	//~ Faerie::ItemData::IViewBase
 
 	//~ IFaerieContainerProxy
+	virtual UFaerieItemContainerBase* Proxy_GetContainer() const override { return const_cast<UFaerieItemStackContainer*>(this); }
 	virtual FFaerieAddress Proxy_GetAddress() const override;
-	virtual FFaerieItemNetworkHandle Proxy_GetNetworkHandle() const override;
 	//~ IFaerieContainerProxy
 
 	void MakeSaveData(const FMassEntityManager& EntityManager, FFaerieSimpleItemStackSaveData& SaveData, Faerie::Container::FSaveParams Params) const;
@@ -124,7 +129,7 @@ public:
 	void Editor_ClearData();
 #endif
 
-	Faerie::ItemData::FProxyChangeEvent::RegistrationType& GetOnContainerEvent() { return OnItemChangedNative; }
+	Faerie::Container::FContentEvent::RegistrationType& GetContentChangedEvent() { return OnItemChangedNative; }
 
 	Faerie::ItemData::FScopeProxy GetView() const;
 
@@ -191,7 +196,7 @@ protected:
 	UPROPERTY(BlueprintAssignable, Category = "Events")
 	FEquipmentSlotEvent OnItemChanged;
 
-	Faerie::ItemData::FProxyChangeEvent OnItemChangedNative;
+	Faerie::Container::FContentEvent OnItemChangedNative;
 
 	// The current item stack being stored in this container.
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = "OnRep_ItemStack", Category = "State")

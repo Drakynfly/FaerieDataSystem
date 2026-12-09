@@ -15,8 +15,10 @@ public:
 	TTypedNativeGameplayTag(const FName PluginName, const FName ModuleName, const FName TagName, const FString& TagDevComment, ENativeGameplayTagToken)
 	  : InnerNativeTag(PluginName, ModuleName, TagName, TagDevComment, ENativeGameplayTagToken::PRIVATE_USE_MACRO_INSTEAD) {}
 
-	operator TagT() const { return TagT::ConvertChecked(InnerNativeTag); }
+	FGameplayTag GetTagUntyped() const { return InnerNativeTag.GetTag(); }
+	operator FGameplayTag() const { return GetTagUntyped(); }
 	TagT GetTag() const { return TagT::ConvertChecked(InnerNativeTag); }
+	operator TagT() const { return GetTag(); }
 
 private:
 	FNativeGameplayTag InnerNativeTag;

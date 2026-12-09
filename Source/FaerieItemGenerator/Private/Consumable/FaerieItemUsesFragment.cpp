@@ -32,7 +32,7 @@ FFaerieItemLastUseLogic_Destroy::FFaerieItemLastUseLogic_Destroy()
 
 void FFaerieItemLastUseLogic_Destroy::OnLastUse_Destroy(const FFaerieItemLastUseLogicBase* ThisBase, FMassEntityManager& EntityManager, const FFaerieItemProxy& Proxy, bool ProcessAsync)
 {
-	if (UFaerieItemContainerBase* Container = Container::GetItemOwner(Proxy))
+	if (UFaerieItemContainerBase* Container = Container::GetItemOwner(EntityManager, Proxy.GetEntityHandle()))
 	{
 		// Destroy and cast into the aether.
 		(void)Container->Release(EntityManager, Proxy, 1, Inventory::Tags::RemovalDeletion);
@@ -62,7 +62,7 @@ void FFaerieItemLastUseLogic_Replace::OnLastUse_Replace(const FFaerieItemLastUse
 				return;
 			}
 
-			UFaerieItemContainerBase* Container = Container::GetItemOwner(InProxy);
+			UFaerieItemContainerBase* Container = Container::GetItemOwner(InEntityManager, InProxy.GetEntityHandle());
 			if (!IsValid(Container))
 			{
 				UE_LOGF(LogItemGeneration, Error, "Invalid Container (no item owner) for FFaerieItemLastUseLogic_Replace on '%ls'", *InProxy.GetProxyObject()->GetName())

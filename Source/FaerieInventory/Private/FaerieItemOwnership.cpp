@@ -2,8 +2,11 @@
 
 #include "FaerieItemOwnership.h"
 #include "FaerieContainerIterator.h"
+#include "FaerieInventoryGlobals.h"
 #include "FaerieMassFragmentAccessors.h"
 #include "FaerieItemContainerBase.h"
+#include "FaerieItemProxyBase.h"
+#include "FaerieMassEntity.h"
 #include "FaerieSubObjectFilter.h"
 #include "MassCommandBuffer.h"
 #include "MassCommands.h"
@@ -52,12 +55,19 @@ namespace Faerie::Container
 
 	UFaerieItemContainerBase* GetItemOwner(const FFaerieItemProxy& Proxy)
 	{
-		const TSharedPtr<const FMassEntityManager> EntityManager = Proxy.GetEntityManager();
-		if (!EntityManager.IsValid())
+		if (const IFaerieContainerProxy* ContainerProxy = Proxy.GetTypedProxyObject<IFaerieContainerProxy>())
 		{
-			return nullptr;
+			return ContainerProxy->Proxy_GetContainer();
 		}
-		return GetItemOwner(*EntityManager.Get(), Proxy.GetEntityHandle());
+
+		const TSharedPtr<const FMassEntityManager> EntityManager = Proxy.GetEntityManager();
+		if (EntityManager.IsValid())
+		{
+			return GetItemOwner(*EntityManager.Get(), Proxy.GetEntityHandle());
+		}
+
+		UE_LOGF(LogFaerieInventory, Warning, "GetItemOwner on a proxy that neither is a ContainerProxy nor has a valid EntityManager. Owner cannot be found!")
+		return nullptr;
 	}
 
 	namespace
@@ -65,30 +75,37 @@ namespace Faerie::Container
 		template <bool IsSubItem>
 		void ReleaseOwnership_Impl(FMassEntityManager& EntityManager, AActor* RegisteringActor, const TNotNull<UFaerieItemContainerBase*> Owner, const FMassEntityHandle Item)
 		{
-			TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
-			SubObject::GetContainersInInstanceDirect<UFaerieItemContainerBase>(EntityManager, Item, Containers);
-			for (TNotNull<UFaerieItemContainerBase*> Container : Containers)
+			const bool Mutability = ItemData::IsMutable(EntityManager, Item);
+
+			// If it's mutable, look for sub-items
+			if (Mutability)
 			{
-				if (RegisteringActor)
-				{
-					Container->DeinitializeContainer(EntityManager);
-					RegisteringActor->RemoveReplicatedSubObject(Container);
-				}
+				SubObject::ForEachContainerInInstanceDirect_All(EntityManager, Item,
+					[&](const TNotNull<UFaerieItemContainerBase*> Container)
+					{
+						if (RegisteringActor)
+						{
+							Container->DeinitializeContainer(EntityManager);
+							RegisteringActor->RemoveReplicatedSubObject(Container);
+						}
 
-				// If the object has an extension parent, clear it.
-				Container->ClearParentExtensions();
+						// If the object has an extension parent, clear it.
+						Container->ClearParentExtensions();
 
-				check(Container->GetOuter() == Owner);
-				Container->Rename(nullptr, GetTransientPackageAsObject());
+						check(Container->GetOuter() == Owner);
+						Container->Rename(nullptr, GetTransientPackageAsObject());
 
-				// If the object contains nested items, release ownership recursively.
-				for (auto It = Container::MutableItemRange(&EntityManager, Container); It; ++It)
-				{
-					ReleaseOwnership_Impl<true>(EntityManager, RegisteringActor, Owner, *It);
-				}
+						// If the object contains nested items, release ownership recursively.
+						for (auto It = Container::MutableItemRange(&EntityManager, Container); It; ++It)
+						{
+							ReleaseOwnership_Impl<true>(EntityManager, RegisteringActor, Owner, *It);
+						}
+
+						return EIteration::Continue;
+					});
 			}
 
-			if constexpr (!IsSubItem)
+			if (Mutability || TakeOwnershipOfImmutableStacks)
 			{
 				// Remove the owner fragment
 				if (EntityManager.IsProcessing())
@@ -115,46 +132,55 @@ namespace Faerie::Container
 			check(EntityManager.IsEntityValid(Item) && EntityManager.IsEntityBuilt(Item))
 			checkfSlow(!EntityManager.GetConstSharedFragmentDataPtr<FFaerieMassItemOwningContainer>(Item), TEXT("This should always have been removed by the previous owner!"))
 
-			// Mark the item with an owner fragment.
-			const FConstSharedStruct SharedOwner = EntityManager.GetOrCreateConstSharedFragment<FFaerieMassItemOwningContainer>(Owner);
-			if (EntityManager.IsProcessing())
+			const bool Mutability = ItemData::IsMutable(EntityManager, Item);
+
+			if (Mutability || TakeOwnershipOfImmutableStacks)
 			{
-				EntityManager.Defer().PushCommand<FMassDeferredAddCommand>([Item, SharedOwner](FMassEntityManager& InEntityManager)
-					{
-						if (InEntityManager.IsEntityValid(Item))
+				// Mark the item with an owner fragment.
+				const FConstSharedStruct SharedOwner = EntityManager.GetOrCreateConstSharedFragment<FFaerieMassItemOwningContainer>(Owner);
+				if (EntityManager.IsProcessing())
+				{
+					EntityManager.Defer().PushCommand<FMassDeferredAddCommand>([Item, SharedOwner](FMassEntityManager& InEntityManager)
 						{
-							InEntityManager.AddConstSharedFragmentToEntity(Item, SharedOwner);
+							if (InEntityManager.IsEntityValid(Item))
+							{
+								InEntityManager.AddConstSharedFragmentToEntity(Item, SharedOwner);
+							}
+						});
+				}
+				else
+				{
+					EntityManager.AddConstSharedFragmentToEntity(Item, SharedOwner);
+				}
+			}
+
+			// If it's mutable, look for sub-items
+			if (Mutability)
+			{
+				SubObject::ForEachContainerInInstanceDirect_All(EntityManager, Item,
+					[&](const TNotNull<UFaerieItemContainerBase*> Container)
+					{
+						UE_LOGF(LogFaerieInventory, Verbose, "Sub-container (%ls) found. Recursing TakeOwnership!", *Container->GetName())
+
+						if (Container->GetOuter() != Owner)
+						{
+							check(Container->GetOuter() == GetTransientPackageAsObject());
+							Container->Rename(nullptr, Owner);
 						}
+
+						RegisteringActor->AddReplicatedSubObject(Container);
+						Container->InitializeContainer(EntityManager);
+
+						Container->SetParentExtensions(Owner);
+
+						// If the object contains nested items, take ownership recursively.
+						for (auto It = Container::MutableItemRange(&EntityManager, Container); It; ++It)
+						{
+							TakeOwnership_Impl<true>(EntityManager, RegisteringActor, Container, *It);
+						}
+
+						return EIteration::Continue;
 					});
-			}
-			else
-			{
-				EntityManager.AddConstSharedFragmentToEntity(Item, SharedOwner);
-			}
-
-			// Perform subitem logic.
-			TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
-			SubObject::GetContainersInInstanceDirect<UFaerieItemContainerBase>(EntityManager, Item, Containers);
-			for (TNotNull<UFaerieItemContainerBase*> Container : Containers)
-			{
-				UE_LOGF(LogFaerieInventory, Verbose, "Sub-container (%ls) found. Recursing TakeOwnership!", *Container->GetName())
-
-				if (Container->GetOuter() != Owner)
-				{
-					check(Container->GetOuter() == GetTransientPackageAsObject());
-					Container->Rename(nullptr, Owner);
-				}
-
-				RegisteringActor->AddReplicatedSubObject(Container);
-				Container->InitializeContainer(EntityManager);
-
-				Container->SetParentExtensions(Owner);
-
-				// If the object contains nested items, take ownership recursively.
-				for (auto It = Container::MutableItemRange(&EntityManager, Container); It; ++It)
-				{
-					TakeOwnership_Impl<true>(EntityManager, RegisteringActor, Container, *It);
-				}
 			}
 		}
 	}

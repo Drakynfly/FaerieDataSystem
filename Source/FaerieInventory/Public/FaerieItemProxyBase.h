@@ -21,8 +21,8 @@ class IFaerieContainerProxy : public IFaerieItemDataProxy
 	GENERATED_BODY()
 
 public:
+	virtual UFaerieItemContainerBase* Proxy_GetContainer() const PURE_VIRTUAL(IFaerieContainerProxy::GetContainer, return nullptr; )
 	virtual FFaerieAddress Proxy_GetAddress() const PURE_VIRTUAL(IFaerieContainerProxy::GetAddress, return FFaerieAddress(); )
-	virtual FFaerieItemNetworkHandle Proxy_GetNetworkHandle() const PURE_VIRTUAL(IFaerieContainerProxy::Proxy_GetNetworkHandle, return FFaerieItemNetworkHandle(); )
 
 private:
 #if WITH_EDITOR

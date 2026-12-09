@@ -25,7 +25,7 @@ FFaerieItemNetworkHandle FFaerieItemNetworkHandle::FromProxy(const FFaerieItemPr
 {
 	if (const IFaerieContainerProxy* ContainerProxy = Proxy.GetTypedProxyObject<IFaerieContainerProxy>())
 	{
-		return ContainerProxy->Proxy_GetNetworkHandle();
+		return FFaerieItemNetworkHandle(ContainerProxy->Proxy_GetContainer(), ContainerProxy->Proxy_GetAddress());
 	}
 	return FFaerieItemNetworkHandle();
 }

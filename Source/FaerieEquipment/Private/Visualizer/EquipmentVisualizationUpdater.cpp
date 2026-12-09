@@ -40,12 +40,12 @@ void UFaerieVisualizationUpdater::Execute(FMassEntityManager& EntityManager, FMa
 	EntityQuery.ForEachEntityChunk(Context, ProcessEvents);
 }
 
-UEquipmentVisualizer* UFaerieVisualizationUpdater::GetVisualizer(const TNotNull<const UObject*> ContextObject)
+UEquipmentVisualizer* UFaerieVisualizationUpdater::GetVisualizer(const TNotNull<const UFaerieItemContainerBase*> Container)
 {
-	const AActor* OwningActor = ContextObject->GetTypedOuter<AActor>();
+	const AActor* OwningActor = Container->GetTypedOuter<AActor>();
 	if (!IsValid(OwningActor))
 	{
-		UE_LOGF(LogFaerieEquipment, Warning, "GetVisualizer failed: ContextObject (%ls) not owned by actor!", *ContextObject->GetName())
+		UE_LOGF(LogFaerieEquipment, Warning, "GetVisualizer failed: Container (%ls) not owned by actor!", *Container->GetName())
 		return nullptr;
 	}
 
@@ -53,6 +53,11 @@ UEquipmentVisualizer* UFaerieVisualizationUpdater::GetVisualizer(const TNotNull<
 	if (!IsValid(Visualizer))
 	{
 		UE_LOGF(LogFaerieEquipment, Warning, "GetVisualizer failed: Actor (%ls) does not have a visualizer component!", *OwningActor->GetName())
+		return nullptr;
+	}
+
+	if (!Visualizer->HandlesContainer(Container))
+	{
 		return nullptr;
 	}
 
@@ -110,6 +115,6 @@ void UFaerieVisualizationUpdater::ProcessEvents(FMassExecutionContext& Context)
 			continue;
 		}
 
-		Visualizer->RefreshVisual(Context.GetEntityManagerChecked(), Proxy);
+		Visualizer->RefreshVisual(Context.GetEntityManagerChecked(), Container, Proxy);
 	}
 }

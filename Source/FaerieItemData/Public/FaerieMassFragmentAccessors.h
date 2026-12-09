@@ -29,10 +29,16 @@
  */
 namespace Faerie::ItemData
 {
+	// Iterator of Element Types that includes sparse types.
+	FAE_API void ForEachEntityElementType(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<bool(const UScriptStruct*)>& Func);
+
+	FAE_API bool ComparePrimaryIdentifiers(const FMassEntityManager& EntityManager, FMassEntityHandle ItemA, FMassEntityHandle ItemB);
+
 	//~							~//
 	//~		FRAGMENT CHECKS		~//
 	//~							~//
 
+	[[nodiscard]] FAE_API bool HasDefaultFragment(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UScriptStruct*> FragmentType, const TSubScriptStructOf<FFaerieMassItemObject>& ReferenceType = FFaerieItemDataDefaults::StaticStruct());
 	[[nodiscard]] FAE_API bool HasDefaultFragment(const FFaerieItemProxy& Item, TNotNull<const UScriptStruct*> FragmentType, const TSubScriptStructOf<FFaerieMassItemObject>& ReferenceType = FFaerieItemDataDefaults::StaticStruct());
 
 	template <CElementImpl T>
@@ -41,6 +47,7 @@ namespace Faerie::ItemData
 		return HasDefaultFragment(Item, T::StaticStruct(), ReferenceType);
 	}
 
+	[[nodiscard]] FAE_API bool HasItemElement(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UScriptStruct*> FragmentType);
 	[[nodiscard]] FAE_API bool HasItemElement(const FFaerieItemProxy& Item, TNotNull<const UScriptStruct*> FragmentType);
 
 	template <CElementImpl T>
@@ -78,6 +85,10 @@ namespace Faerie::ItemData
 		return *reinterpret_cast<TConstStructView<T>*>(&FragmentView);
 	}
 
+	namespace Private
+	{
+		[[nodiscard]] FAE_API FConstStructView GetItemFragment_Unsafe(const FMassEntityManager& EntityManager, FMassEntityHandle ItemHandle, TNotNull<const UScriptStruct*> FragmentType);
+	}
 	[[nodiscard]] FAE_API FConstStructView GetItemFragment(const FMassEntityManager& EntityManager, FMassEntityHandle ItemHandle, TNotNull<const UScriptStruct*> FragmentType);
 	[[nodiscard]] FAE_API FConstStructView GetItemFragment(const FFaerieItemProxy& Item, TNotNull<const UScriptStruct*> FragmentType);
 
@@ -114,9 +125,10 @@ namespace Faerie::ItemData
 
 	/// TEMPLATE DEFINITIONS
 
-	template <CDataImpl T> const T* GetItemFragment(const FMassEntityManager& EntityManager, const FMassEntityHandle ItemHandle)
+	namespace Private
 	{
-		if (EntityManager.IsEntityValid(ItemHandle))
+		template <CDataImpl T>
+		const T* GetItemFragment_Unsafe(const FMassEntityManager& EntityManager, const FMassEntityHandle ItemHandle)
 		{
 			if constexpr (CFragmentImpl<T>)
 			{
@@ -139,6 +151,15 @@ namespace Faerie::ItemData
 					return Fragment;
 				}
 			}
+			return nullptr;
+		}
+	}
+
+	template <CDataImpl T> const T* GetItemFragment(const FMassEntityManager& EntityManager, const FMassEntityHandle ItemHandle)
+	{
+		if (EntityManager.IsEntityValid(ItemHandle))
+		{
+			return Private::GetItemFragment_Unsafe<T>(EntityManager, ItemHandle);
 		}
 
 		return nullptr;
@@ -146,29 +167,11 @@ namespace Faerie::ItemData
 
 	template <CDataImpl T> const T* GetItemFragment(const FFaerieItemProxy& Item)
 	{
-		if (Item.HasEntityManager() && Item.GetEntityManager()->IsEntityValid(Item.GetEntityHandle()))
+		const TSharedPtr<const FMassEntityManager> EntityManager = Item.GetEntityManager();
+		const FMassEntityHandle ItemHandle = Item.GetEntityHandle();
+		if (EntityManager.IsValid() && EntityManager->IsEntityValid(ItemHandle))
 		{
-			if constexpr (CFragmentImpl<T>)
-			{
-				if (const T* Fragment = Item.GetEntityManager()->GetFragmentDataPtr<T>(Item.GetEntityHandle()))
-				{
-					return Fragment;
-				}
-			}
-			else if constexpr (CSharedImpl<T>)
-			{
-				if (const T* Fragment = Item.GetEntityManager()->GetSharedFragmentDataPtr<T>(Item.GetEntityHandle()))
-				{
-					return Fragment;
-				}
-			}
-			else if constexpr (CConstSharedImpl<T>)
-			{
-				if (const T* Fragment = Item.GetEntityManager()->GetConstSharedFragmentDataPtr<T>(Item.GetEntityHandle()))
-				{
-					return Fragment;
-				}
-			}
+			return Private::GetItemFragment_Unsafe<T>(*EntityManager, ItemHandle);
 		}
 
 		return nullptr;

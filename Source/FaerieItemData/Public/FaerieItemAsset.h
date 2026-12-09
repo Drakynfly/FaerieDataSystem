@@ -79,6 +79,7 @@ public:
 		return *reinterpret_cast<TConstStructView<T>*>(&FragmentView);
 	}
 
+	UE_REWRITE int32 GetAssetVersion() const { return AssetVersion; }
 	UE_REWRITE bool GetCanMutate() const { return CachedMutability; }
 
 #if WITH_EDITORONLY_DATA
@@ -96,7 +97,7 @@ public:
 
 protected:
 	// @TODO property restrict this to Faerie types
-	UPROPERTY(EditInstanceOnly, Category = "Runtime", meta = (ExcludeBaseStruct, BaseStruct = "/Script/MassEntity.MassElement"))
+	UPROPERTY(EditInstanceOnly, Category = "Runtime", meta = (ExcludeBaseStruct, BaseStruct = "/Script/MassCore.MassElement"))
 	TArray<FInstancedStruct> MassFragments;
 
 	// @TODO MassTags

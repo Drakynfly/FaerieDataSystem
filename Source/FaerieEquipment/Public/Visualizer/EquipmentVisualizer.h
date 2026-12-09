@@ -32,11 +32,11 @@ private:
 public:
 	UE_REWRITE const FFaerieItemProxy& GetProxy() const { return Proxy; }
 
-	[[nodiscard]] UE_REWRITE bool UEOpEquals(const FFaerieVisualKey& Other) const { return Proxy == Other.Proxy; }
+	[[nodiscard]] UE_REWRITE bool UEOpEquals(const FFaerieVisualKey& Other) const { return GetTypeHash(*this) == GetTypeHash(Other); }
 
 	[[nodiscard]] UE_REWRITE friend uint32 GetTypeHash(const FFaerieVisualKey& VisualKey)
 	{
-		return GetTypeHash(VisualKey.Proxy);
+		return GetTypeHash(FObjectKey(VisualKey.Proxy.GetProxyObject()));
 	}
 };
 
@@ -59,8 +59,6 @@ struct FFaerieVisualAttachment
 	// Is this visual currently hidden (will not render)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EquipmentVisualAttachment")
 	bool Hidden = false;
-
-	FAttachmentTransformRules TransformRules = FAttachmentTransformRules::SnapToTargetNotIncludingScale;
 };
 
 DECLARE_DYNAMIC_DELEGATE_TwoParams(FEquipmentVisualizerCallback, FFaerieVisualKey, Key, UObject*, Visual);
@@ -124,11 +122,12 @@ public:
 	USkinnedMeshComponent* GetLeaderComponent() const;
 
 	bool HasVisualForKey(const FFaerieVisualKey& Key) const;
+	bool HandlesContainer(TNotNull<const UFaerieItemContainerBase*> Container);
 
 protected:
 	void ResetAttachment(const FFaerieVisualizationEntry& Entry);
 	void PostVisualComponentLoaded(const FFaerieVisualKey& Key, TNotNull<UFaerieItemMeshComponent*> Component);
-	void PostVisualActionLoaded(const FFaerieVisualKey& Key, TNotNull<AFaerieProxyActorBase*> Actor);
+	void PostVisualActorLoaded(const FFaerieVisualKey& Key, TNotNull<AFaerieProxyActorBase*> Actor);
 
 public:
 	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentVisualizer", meta = (DeterminesOutputType = "Class"))
@@ -156,10 +155,11 @@ public:
 	TArray<USceneComponent*> GetSpawnedComponents() const;
 
 	void FlushInvalid(FMassEntityManager& EntityManager);
-	void RefreshVisual(FMassEntityManager& EntityManager, const FFaerieItemProxy& Proxy);
+	void RefreshVisual(FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemContainerBase*> OwningContainer, const FFaerieItemProxy& Proxy);
 
 private:
-	void CreateVisualImpl(FMassEntityManager& EntityManager, Faerie::TValid<const FFaerieItemProxy&> Proxy, TOptional<const FFaerieItemProxy*> Parent = NullOpt);
+	void CreateVisualImpl(FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemContainerBase*> OwningContainer,
+		Faerie::TValid<const FFaerieItemProxy&> Proxy, TOptional<const FFaerieItemProxy*> Parent = NullOpt);
 	void RemoveVisualImpl(FMassEntityManager& EntityManager, const FFaerieVisualKey& Key);
 
 	AActor* SpawnVisualActor(FFaerieVisualKey Key, const TSubclassOf<AActor>& Class);
@@ -186,10 +186,10 @@ private:
 
 public:
 	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentVisualizer")
-	void DestroyVisual(UObject* Visual, bool ClearMetadata = false);
+	void DestroyVisual(UObject* Visual, bool ClearAttachmentData = false);
 
 	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentVisualizer")
-	void DestroyVisualByKey(FFaerieVisualKey Key, bool ClearMetadata = false);
+	void DestroyVisualByKey(FFaerieVisualKey Key, bool ClearAttachmentData = false);
 
 	// Determine how a visual should attach
 	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentVisualizer")

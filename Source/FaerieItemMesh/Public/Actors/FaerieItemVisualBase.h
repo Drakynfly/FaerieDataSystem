@@ -42,17 +42,17 @@ public:
 
 	Faerie::Mesh::FOnVisualActorDisplayFinished::RegistrationType& GetOnDisplayFinished() { return OnDisplayFinished; }
 
-	UFUNCTION(BlueprintImplementableEvent, Category = "Faerie|ItemRepresentationActor")
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Faerie|ItemVisual")
 	USceneComponent* GetDefaultMeshComponent() const;
 
-	UFUNCTION(BlueprintNativeEvent, Category = "Faerie|ItemRepresentationActor")
+	UFUNCTION(BlueprintNativeEvent, Category = "Faerie|ItemVisual")
 	void ClearDataDisplay();
 
-	UFUNCTION(BlueprintNativeEvent, Category = "Faerie|ItemRepresentationActor")
+	UFUNCTION(BlueprintNativeEvent, Category = "Faerie|ItemVisual")
 	void DisplayData();
 
 	// Function for children to call when its logic for DisplayData has finished running.
-	UFUNCTION(BlueprintCallable, Category = "Faerie|ItemRepresentationActor")
+	UFUNCTION(BlueprintCallable, Category = "Faerie|ItemVisual")
 	void NotifyDisplayDataFinished(bool Success = true);
 
 protected:

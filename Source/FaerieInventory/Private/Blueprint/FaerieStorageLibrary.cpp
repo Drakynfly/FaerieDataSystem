@@ -108,20 +108,18 @@ bool UFaerieStorageLibrary::FindSubobject(const FFaerieItemProxy& Proxy, const T
 
 	if (const TSharedPtr<const FMassEntityManager>& EntityManager = Proxy.GetEntityManager())
 	{
-		TArray<TNotNull<UFaerieItemContainerBase*>> Containers;
+		// Return first
+		auto SetFoundContainer = [&FoundContainer](const TNotNull<UFaerieItemContainerBase*> Container) { FoundContainer = Container; return EIteration::Break; };
 		if (Recursive)
 		{
-			SubObject::GetContainersInInstanceRecursive(*EntityManager.Get(), Proxy.GetEntityHandle(), Containers, Class);
+			SubObject::ForEachContainerInInstanceRecursive(*EntityManager.Get(), Proxy.GetEntityHandle(), SetFoundContainer, Class);
 		}
 		else
 		{
-			SubObject::GetContainersInInstanceDirect(*EntityManager.Get(), Proxy.GetEntityHandle(), Containers, Class);
+			SubObject::ForEachContainerInInstanceDirect(*EntityManager.Get(), Proxy.GetEntityHandle(), SetFoundContainer, Class);
 		}
-
-		// Return first
-		if (!Containers.IsEmpty())
+		if (FoundContainer)
 		{
-			FoundContainer = Containers[0];
 			return true;
 		}
 	}
@@ -129,7 +127,7 @@ bool UFaerieStorageLibrary::FindSubobject(const FFaerieItemProxy& Proxy, const T
 	else
 	{
 		TArray<TNotNull<const UFaerieItemContainerBase*>> Containers;
-		if (const UFaerieItemAsset* ItemAsset = Proxy.GetItemPtr())
+		if (const UFaerieItemAsset* ItemAsset = Proxy.GetItemAsset())
 		{
 			if (Recursive)
 			{
@@ -166,19 +164,20 @@ void UFaerieStorageLibrary::FindSubObjectsByClass(const FFaerieItemProxy& Proxy,
 
 	if (const TSharedPtr<const FMassEntityManager>& EntityManager = Proxy.GetEntityManager())
 	{
+		auto AddToFoundContainers = [&FoundContainers](TNotNull<UFaerieItemContainerBase*> Container) { FoundContainers.Add(Container); return EIteration::Continue; };
 		if (Recursive)
 		{
-			SubObject::GetContainersInInstanceRecursive(*EntityManager.Get(), Proxy.GetEntityHandle(), FoundContainers, Class);
+			SubObject::ForEachContainerInInstanceRecursive(*EntityManager.Get(), Proxy.GetEntityHandle(), AddToFoundContainers, Class);
 		}
 		else
 		{
-			SubObject::GetContainersInInstanceDirect(*EntityManager.Get(), Proxy.GetEntityHandle(), FoundContainers, Class);
+			SubObject::ForEachContainerInInstanceDirect(*EntityManager.Get(), Proxy.GetEntityHandle(), AddToFoundContainers, Class);
 		}
 	}
 #if WITH_EDITOR
 	else
 	{
-		if (const UFaerieItemAsset* ItemAsset = Proxy.GetItemPtr())
+		if (const UFaerieItemAsset* ItemAsset = Proxy.GetItemAsset())
 		{
 			if (Recursive)
 			{
@@ -205,19 +204,20 @@ void UFaerieStorageLibrary::GetAllContainersInItem(const FFaerieItemProxy& Proxy
 
 	if (const TSharedPtr<const FMassEntityManager>& EntityManager = Proxy.GetEntityManager())
 	{
+		auto AddToFoundContainers = [&FoundContainers](TNotNull<UFaerieItemContainerBase*> Container) { FoundContainers.Add(Container); return EIteration::Continue; };
 		if (Recursive)
 		{
-			SubObject::GetContainersInInstanceRecursive<UFaerieItemContainerBase>(*EntityManager.Get(), Proxy.GetEntityHandle(), FoundContainers);
+			SubObject::ForEachContainerInInstanceRecursive_All(*EntityManager.Get(), Proxy.GetEntityHandle(), AddToFoundContainers);
 		}
 		else
 		{
-			SubObject::GetContainersInInstanceDirect<UFaerieItemContainerBase>(*EntityManager.Get(), Proxy.GetEntityHandle(), FoundContainers);
+			SubObject::ForEachContainerInInstanceDirect_All(*EntityManager.Get(), Proxy.GetEntityHandle(), AddToFoundContainers);
 		}
 	}
 #if WITH_EDITOR
 	else
 	{
-		if (const UFaerieItemAsset* ItemAsset = Proxy.GetItemPtr())
+		if (const UFaerieItemAsset* ItemAsset = Proxy.GetItemAsset())
 		{
 			// Blueprint should normally not get access to read-only containers... but only the editor can run this code anyway so its *fine*
 			TArray<const UFaerieItemContainerBase*>& ConstContainerArray = reinterpret_cast<TArray<const UFaerieItemContainerBase*>&>(FoundContainers);
@@ -252,13 +252,15 @@ void UFaerieStorageLibrary::GetItemChildren(const FFaerieItemProxy& Proxy, TArra
 		return;
 	}
 
+	auto AddToFoundChildren = [&FoundChildren](const FFaerieItemProxy& Proxy) { FoundChildren.Add(Proxy); return EIteration::Continue; };
+
 	if (Recursive)
 	{
-		SubObject::GetChildrenInItemRecursive(*EntityManager.Get(), Proxy.GetEntityHandle(), FoundChildren);
+		SubObject::GetChildrenInItemRecursive(*EntityManager.Get(), Proxy.GetEntityHandle(), AddToFoundChildren);
 	}
 	else
 	{
-		SubObject::GetChildrenInItem(*EntityManager.Get(), Proxy.GetEntityHandle(), FoundChildren);
+		SubObject::GetChildrenInItem(*EntityManager.Get(), Proxy.GetEntityHandle(), AddToFoundChildren);
 	}
 }
 

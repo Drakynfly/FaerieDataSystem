@@ -5,12 +5,13 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "EquipmentExtensionsLibrary.generated.h"
 
-class UFaerieContainerContentHashView;
-class UFaerieItemContainerCapacityView;
-class UFaerieEquipmentManager;
-class UFaerieVisualSlotConfiguration;
-class UFaerieItemContainerBase;
+struct FFaerieItemProxy;
 struct FFaerieSlotTag;
+class UFaerieContainerContentHashView;
+class UFaerieEquipmentManager;
+class UFaerieItemContainerBase;
+class UFaerieItemContainerCapacityView;
+class UFaerieVisualSlotConfiguration;
 
 /**
  * 
@@ -24,6 +25,10 @@ public:
 	// Gets the identifying slot tag associated with a container.
 	UFUNCTION(BlueprintPure, Category = "Faerie")
 	static FFaerieSlotTag GetContainerSlotTag(UFaerieItemContainerBase* Container);
+
+	// Get a child item in a tagged slot.
+	UFUNCTION(BlueprintCallable, Category = "Faerie|SubObjects")
+	static void GetChildItemInSlot(const FFaerieItemProxy& Proxy, FFaerieSlotTag SlotTag, FFaerieItemProxy& FoundChild, bool Recursive);
 
 	UFUNCTION(BlueprintPure, Category = "Faerie")
 	UFaerieVisualSlotConfiguration* GetVisualSlotConfiguration(UFaerieItemContainerBase* Container);

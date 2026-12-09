@@ -153,6 +153,21 @@ int32 UFaerieItemDataLibrary::GetProxyCopies(const FFaerieItemProxy& Proxy)
 	return Proxy.GetCopies();
 }
 
+FString UFaerieItemDataLibrary::GetProxyDebugString(const FFaerieItemProxy& Proxy)
+{
+	if (Proxy.GetEntityHandle().IsValid())
+	{
+		return LexToString(Proxy.GetEntityHandle());
+	}
+#if WITH_EDITOR
+	if (Proxy.GetItemAsset())
+	{
+		return GetNameSafe(Proxy.GetItemAsset());
+	}
+#endif
+	return FString("InvalidProxy");
+}
+
 bool UFaerieItemDataLibrary::ItemIsMutablePredicate(const FFaerieItemProxy& Proxy)
 {
 	FFaerieItemFilter_Mutability Filter;

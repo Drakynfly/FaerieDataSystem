@@ -14,27 +14,67 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(EquipmentExtensionsLibrary)
 
+using namespace Faerie;
+
 FFaerieSlotTag UFaerieEquipmentExtensionsLibrary::GetContainerSlotTag(UFaerieItemContainerBase* Container)
 {
-	FMassEntityManager& EntityManager = Faerie::ItemData::GetFaerieEntityManagerChecked(Container->GetWorld());
-	if (const FConstStructView TagData = Container->ReadContainerData(EntityManager,
-		FFaerieContainerDataSlotTag::StaticStruct());
-		TagData.IsValid())
+	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(Container->GetWorld());
+	if (const FFaerieContainerDataSlotTag* TagData = Container->ReadContainerData<FFaerieContainerDataSlotTag>(EntityManager))
 	{
-		return TagData.Get<FFaerieContainerDataSlotTag>().SlotTag;
+		return TagData->SlotTag;
 	}
 	return FFaerieSlotTag();
+}
+
+void UFaerieEquipmentExtensionsLibrary::GetChildItemInSlot(const FFaerieItemProxy& Proxy, FFaerieSlotTag SlotTag,
+	FFaerieItemProxy& FoundChild, const bool Recursive)
+{
+	if (!Proxy.HasValidStack())
+	{
+		FFrame::KismetExecutionMessage(TEXT("Invalid Proxy passed to UFaerieEquipmentExtensionsLibrary::GetChildItemInSlot"), ELogVerbosity::Error);
+		return;
+	}
+
+	// Only mutable items have children, so we can early-out if it's not.
+	if (!Proxy.IsMutable()) return;
+
+	const TSharedPtr<const FMassEntityManager>& EntityManager = Proxy.GetEntityManager();
+	if (!EntityManager)
+	{
+		FFrame::KismetExecutionMessage(TEXT("No Entity Manager assigned to handle UFaerieEquipmentExtensionsLibrary::GetChildItemInSlot"), ELogVerbosity::Error);
+		return;
+	}
+
+	auto CheckContainer = [&EntityManager, SlotTag, &FoundChild](const TNotNull<UFaerieItemStackContainer*> Container)
+	{
+		if (const FFaerieContainerDataSlotTag* TagData = Container->ReadContainerData<FFaerieContainerDataSlotTag>(*EntityManager))
+		{
+			if (TagData->SlotTag == SlotTag)
+			{
+				FoundChild = FFaerieItemProxy(EntityManager, Container);
+				return EIteration::Break;
+			}
+		}
+		return EIteration::Continue;
+	};
+
+	if (Recursive)
+	{
+		SubObject::ForEachContainerInInstanceDirect_Stack(*EntityManager.Get(), Proxy.GetEntityHandle(), CheckContainer);
+	}
+	else
+	{
+		SubObject::ForEachContainerInInstanceRecursive_Stack(*EntityManager.Get(), Proxy.GetEntityHandle(), CheckContainer);
+	}
 }
 
 UFaerieVisualSlotConfiguration* UFaerieEquipmentExtensionsLibrary::GetVisualSlotConfiguration(
 	UFaerieItemContainerBase* Container)
 {
-	FMassEntityManager& EntityManager = Faerie::ItemData::GetFaerieEntityManagerChecked(Container->GetWorld());
-	if (const FConstStructView VisualUpdater = Container->ReadContainerData(EntityManager,
-		FFaerieContainerExtensionVisualUpdater::StaticStruct(), true);
-		VisualUpdater.IsValid())
+	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(Container->GetWorld());
+	if (const FFaerieContainerExtensionVisualUpdater* VisualUpdater = Container->ReadContainerData<FFaerieContainerExtensionVisualUpdater>(EntityManager, true))
 	{
-		return VisualUpdater.Get<FFaerieContainerExtensionVisualUpdater>().Config;
+		return VisualUpdater->Config;
 	}
 	return nullptr;
 }
@@ -48,16 +88,16 @@ UFaerieItemContainerCapacityView* UFaerieEquipmentExtensionsLibrary::GetOrCreate
 		return nullptr;
 	}
 
-	if (!Faerie::ItemData::HasFaerieEntityManagerBeenAssigned(Manager->GetWorld()))
+	if (!ItemData::HasFaerieEntityManagerBeenAssigned(Manager->GetWorld()))
 	{
 		FFrame::KismetExecutionMessage(TEXT("No Entity Manager assigned to handle UFaerieEquipmentExtensionsLibrary::GetOrCreateCapacityView_EquipmentManager"), ELogVerbosity::Error);
 		return nullptr;
 	}
 
-	FMassEntityManager& EntityManager = Faerie::ItemData::GetFaerieEntityManagerChecked(Manager->GetWorld());
+	FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(Manager->GetWorld());
 
 	UFaerieItemContainerCapacityView* View = NewObject<UFaerieItemContainerCapacityView>(Manager);
-	View->InitializeView(EntityManager, Faerie::Content::FContainerCapacityViewFragment::StaticStruct(), Manager);
+	View->InitializeView(EntityManager, Content::FContainerCapacityViewFragment::StaticStruct(), Manager);
 
 	return View;
 }
@@ -71,16 +111,16 @@ UFaerieContainerContentHashView* UFaerieEquipmentExtensionsLibrary::GetOrCreateC
 		return nullptr;
 	}
 
-	if (!Faerie::ItemData::HasFaerieEntityManagerBeenAssigned(Manager->GetWorld()))
+	if (!ItemData::HasFaerieEntityManagerBeenAssigned(Manager->GetWorld()))
 	{
 		FFrame::KismetExecutionMessage(TEXT("No Entity Manager assigned to handle UFaerieEquipmentExtensionsLibrary::GetOrCreateContentHashView_EquipmentManager"), ELogVerbosity::Error);
 		return nullptr;
 	}
 
-	auto& EntityManager = Faerie::ItemData::GetFaerieEntityManagerChecked(Manager->GetWorld());
+	auto& EntityManager = ItemData::GetFaerieEntityManagerChecked(Manager->GetWorld());
 
 	UFaerieContainerContentHashView* View = NewObject<UFaerieContainerContentHashView>(Manager);
-	View->InitializeView(EntityManager, Faerie::Content::FContentHashViewFragment::StaticStruct(), Manager);
+	View->InitializeView(EntityManager, Content::FContentHashViewFragment::StaticStruct(), Manager);
 
 	return View;
 }

@@ -167,7 +167,7 @@ void FFaerieItemContainerExtensions::Reset()
 	MarkArrayDirty();
 }
 
-void FFaerieItemContainerExtensions::ForEach(const TFunctionRef<Utils::EIteratorFunctorReturn(FConstStructView)>& Functor) const
+void FFaerieItemContainerExtensions::ForEach(const TFunctionRef<EIteration(FConstStructView)>& Functor) const
 {
 	for (const FFaerieItemContainerExtensionStorageElement& Item : Items)
 	{
@@ -175,16 +175,16 @@ void FFaerieItemContainerExtensions::ForEach(const TFunctionRef<Utils::EIterator
 
 		switch (Functor(Item.ExtensionStruct))
 		{
-		case Utils::Break:
+		case EIteration::Break:
 			// Exit loop
 			return;
-		case Utils::Continue:
+		case EIteration::Continue:
 			break;
 		}
 	}
 }
 
-void FFaerieItemContainerExtensions::ForEachMutable(const TFunctionRef<Utils::EIteratorFunctorReturn(FStructView)>& Functor)
+void FFaerieItemContainerExtensions::ForEachMutable(const TFunctionRef<EIteration(FStructView)>& Functor)
 {
 	for (FFaerieItemContainerExtensionStorageElement& Item : Items)
 	{
@@ -192,17 +192,17 @@ void FFaerieItemContainerExtensions::ForEachMutable(const TFunctionRef<Utils::EI
 
 		switch (Functor(Item.ExtensionStruct))
 		{
-		case Utils::Break:
+		case EIteration::Break:
 			// Exit loop
 			return;
-		case Utils::Continue:
+		case EIteration::Continue:
 			break;
 		}
 	}
 }
 
 void FFaerieItemContainerExtensions::ForEach_Recursive(
-	const TFunctionRef<Utils::EIteratorFunctorReturn(FConstStructView)>& Functor, bool& RecursingParents) const
+	const TFunctionRef<EIteration(FConstStructView)>& Functor, bool& RecursingParents) const
 {
 	for (const FFaerieItemContainerExtensionStorageElement& Item : Items)
 	{
@@ -210,10 +210,10 @@ void FFaerieItemContainerExtensions::ForEach_Recursive(
 
 		switch (Functor(Item.ExtensionStruct))
 		{
-		case Utils::Break:
+		case EIteration::Break:
 			// Exit loop
 			return;
-		case Utils::Continue:
+		case EIteration::Continue:
 			break;
 		}
 	}
@@ -226,7 +226,7 @@ void FFaerieItemContainerExtensions::ForEach_Recursive(
 }
 
 void FFaerieItemContainerExtensions::ForEachMutable_Recursive(
-	const TFunctionRef<Utils::EIteratorFunctorReturn(FStructView)>& Functor, bool& RecursingParents)
+	const TFunctionRef<EIteration(FStructView)>& Functor, bool& RecursingParents)
 {
 	for (FFaerieItemContainerExtensionStorageElement& Item : Items)
 	{
@@ -234,10 +234,10 @@ void FFaerieItemContainerExtensions::ForEachMutable_Recursive(
 
 		switch (Functor(Item.ExtensionStruct))
 		{
-		case Utils::Break:
+		case EIteration::Break:
 			// Exit loop
 			return;
-		case Utils::Continue:
+		case EIteration::Continue:
 			break;
 		}
 	}
@@ -315,11 +315,11 @@ void UFaerieItemContainerBase::RavelExtensionData(const FMassEntityManager& Enti
 			// Skip NoExport types.
 			if (Element.GetScriptStruct()->IsChildOf<Container::FNoExport>() && !IncludeNoExportTypes)
 			{
-				return Utils::Continue;
+				return EIteration::Continue;
 			}
 
 			SaveData.Add(FInstancedStruct(Element));
-			return Utils::Continue;
+			return EIteration::Continue;
 		});
 }
 
@@ -424,7 +424,7 @@ void UFaerieItemContainerBase::RefreshExtensionTransientData(FMassEntityManager&
 			{
 				AsExtensionBase->CacheTransientData(EntityManager, this);
 			}
-			return Utils::Continue;
+			return EIteration::Continue;
 		});
 }
 
@@ -443,7 +443,7 @@ bool UFaerieItemContainerBase::AllowsAddition(const FMassEntityManager& EntityMa
 				case EFaerieExtensionResponse::Disallowed:
 					// Mark disallowance, and exit loop
 					AllowedByStructs = false;
-					return Utils::Break;
+					return EIteration::Break;
 				case EFaerieExtensionResponse::Allowed:
 					AllowedByStructs = true;
 					break;
@@ -452,7 +452,7 @@ bool UFaerieItemContainerBase::AllowsAddition(const FMassEntityManager& EntityMa
 					break;
 				}
 			}
-			return Utils::Continue;
+			return EIteration::Continue;
 		}, RecursingCall);
 
 	if (AllowedByStructs.IsSet())
@@ -501,7 +501,7 @@ bool UFaerieItemContainerBase::AllowsRemoval(const FMassEntityManager& EntityMan
 				case EFaerieExtensionResponse::Disallowed:
 					// Mark disallowance, and exit loop
 					AllowedByStructs = false;
-					return Utils::Break;
+					return EIteration::Break;
 				case EFaerieExtensionResponse::Allowed:
 					AllowedByStructs = true;
 					break;
@@ -510,7 +510,7 @@ bool UFaerieItemContainerBase::AllowsRemoval(const FMassEntityManager& EntityMan
 					break;
 				}
 			}
-			return Utils::Continue;
+			return EIteration::Continue;
 		}, RecursingCall);
 
 	if (AllowedByStructs.IsSet())
@@ -535,7 +535,7 @@ bool UFaerieItemContainerBase::AllowsEdit(const FMassEntityManager& EntityManage
 				case EFaerieExtensionResponse::Disallowed:
 					// Mark disallowance, and exit loop
 					AllowedByStructs = false;
-					return Utils::Break;
+					return EIteration::Break;
 				case EFaerieExtensionResponse::Allowed:
 					AllowedByStructs = true;
 					break;
@@ -544,7 +544,7 @@ bool UFaerieItemContainerBase::AllowsEdit(const FMassEntityManager& EntityManage
 					break;
 				}
 			}
-			return Utils::Continue;
+			return EIteration::Continue;
 		}, RecursingCall);
 
 	if (AllowedByStructs.IsSet())
@@ -606,4 +606,15 @@ bool UFaerieItemContainerBase::CanPossess(const FFaerieItemProxy& Proxy) const
 bool UFaerieItemContainerBase::CanRelease(const FFaerieItemProxy& Proxy, const FFaerieInventoryTag Reason) const
 {
 	return CanRelease(ItemData::GetFaerieEntityManagerChecked(GetWorld()), Proxy, Reason);
+}
+
+FFaerieUnownedItemStack UFaerieItemContainerBase::ReleaseCopies(const FFaerieItemProxy& Proxy, const FFaerieInventoryTag Reason, const int32 Copies)
+{
+	TOptional<FFaerieUnownedItemStack> Result = Release(ItemData::GetFaerieEntityManagerChecked(
+		GetWorld()), Proxy, Copies, Reason);
+	if (Result.IsSet())
+	{
+		return Result.GetValue();
+	}
+	return FFaerieUnownedItemStack();
 }

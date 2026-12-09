@@ -24,7 +24,7 @@ namespace Faerie::Container
 		for (auto It = MutableItemRange(EntityManager, Container); It; ++It)
 		{
 			// Since we emit this proxy in the container path, we need a persistent one.
-			const FFaerieItemProxy Proxy = It.GetPersistentProxy();
+			const FFaerieItemProxy Proxy = Container->Proxy(*EntityManager, It.GetEntityHandle());
 
 			// Iterate sub-containers in that item, and build another path from it.
 			for (UFaerieItemContainerBase* SubContainer : SubObject::Iterate(Proxy))

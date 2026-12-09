@@ -154,26 +154,10 @@ namespace Faerie::Container
 		[[nodiscard]] UE_REWRITE FFaerieAddress GetAddress() const { return IteratorPtr->ResolveAddress(); }
 		[[nodiscard]] UE_REWRITE int32 GetCopies() const { return IteratorPtr->GetCopies(); }
 		[[nodiscard]] UE_REWRITE FMassEntityHandle GetEntityHandle() const { return IteratorPtr->GetEntityHandle(); }
-		[[nodiscard]] UE_REWRITE const UFaerieItemContainerBase* GetOwner() const
-		{
-			return GetItemOwner(*EntityManager, GetEntityHandle());
-		}
 
 		[[nodiscard]] FFaerieItemProxy GetSingleFrameProxy() const UE_LIFETIMEBOUND
 		{
 			return FFaerieItemProxy(FFaerieItemProxy::ESingleFrame, EntityManager ? EntityManager->AsShared().ToSharedPtr() : nullptr, IteratorPtr.Get());
-		}
-
-		[[nodiscard]] UE_REWRITE FFaerieItemProxy GetPersistentProxy() const
-		{
-			if constexpr (std::is_same_v<ResolveType, FFaerieAddress>)
-			{
-				return GetOwner()->Proxy(*EntityManager, GetAddress());
-			}
-			else
-			{
-				return GetOwner()->Proxy(*EntityManager, GetKey());
-			}
 		}
 
 		UE_REWRITE void operator++()

@@ -35,13 +35,41 @@ namespace Faerie::ItemData
 
 		for (auto&& It = CopyToFilter.MassInstances.CreateIterator(); It; ++It)
 		{
-			if (const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(It->GetScriptStruct()))
+			const FMassTypeTraitsInterface* Traits;
+
+			// If the fragment type is a custom save data type, convert from it.
+			if (It->GetScriptStruct()->IsChildOf<FFaerieItemFragmentSaveData>())
 			{
-				if (!Traits->Serialized)
+				TNotNull<const UScriptStruct*> RealFragmentType = It->Get<FFaerieItemFragmentSaveData>().GetFragmentType();
+				Traits = GetMassTraitsInterface(RealFragmentType);
+				if (!Traits)
 				{
-					UE_LOGF(LogFaerieItemData, Warning, "ImportFragmentData: found fragment '%ls' that is barred from serialization. Discarding... ", *GetNameSafe(It->GetScriptStruct()))
-					It.RemoveCurrentSwap();
+					UE_LOGF(LogFaerieItemData, Error, "Fragment '%ls' must implement SaveDataConverter in order to convert from '%ls'!", *GetNameSafe(RealFragmentType), *GetNameSafe(It->GetScriptStruct()))
 				}
+				checkf(Traits->HasSaveDataConverter, TEXT("Traits must implement SaveDataConverter if its returned as the fragment type of an ItemFragmentSaveData type!"))
+
+				FInstancedStruct NewFragment; // New blank to write to.
+				NewFragment.InitializeAs(RealFragmentType);
+
+				// Load in save data...
+				if (Traits->SaveDataConverter(NewFragment.GetMutableMemory(), EntityManager, *It))
+				{
+					*It = NewFragment;
+				}
+				else
+				{
+					UE_LOGF(LogFaerieItemData, Error, "Fragment '%ls' failed SaveDataConverter. Converted from '%ls'!", *GetNameSafe(RealFragmentType), *GetNameSafe(It->GetScriptStruct()))
+				}
+			}
+			else
+			{
+				Traits = GetMassTraitsInterface(It->GetScriptStruct());
+			}
+
+			if (Traits && !Traits->Serialized)
+			{
+				UE_LOGF(LogFaerieItemData, Warning, "ImportFragmentData: found fragment '%ls' that is barred from serialization. Discarding... ", *GetNameSafe(It->GetScriptStruct()))
+				It.RemoveCurrentSwap();
 			}
 		}
 
@@ -53,43 +81,24 @@ namespace Faerie::ItemData
 	void ExportFragmentData(const FMassEntityManager& EntityManager, const FMassEntityHandle Item,
 		FFaerieItemExportData& ExportData, const EMassFragmentExportOptions Options)
 	{
-		if (EntityManager.IsEntityValid(Item))
+		if (!EntityManager.IsEntityValid(Item))
 		{
-			const FMassArchetypeHandle Archetype = EntityManager.GetArchetypeForEntity(Item);
+			return;
+		}
 
-			EntityManager.ForEachArchetypeElementType(Archetype,
-				[Item, &EntityManager, &ExportData, Options](const UScriptStruct* ElementType)
+		ForEachEntityElementType(EntityManager, Item,
+			[Item, &EntityManager, &ExportData, Options](const UScriptStruct* ElementType)
+			{
+				if (EnumHasAnyFlags(Options, OnlyFaerieMassFragments))
 				{
-					if (EnumHasAnyFlags(Options, OnlyFaerieMassFragments))
-					{
-						if (!IsFaerieMassType(ElementType))
-						{
-							return true;
-						}
-					}
-
-					if (IsFaerieMassTag(ElementType))
-					{
-						if (const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(ElementType))
-						{
-							if (!Traits->Serialized)
-							{
-								// Skip fragments that have serialization disabled by its traits.
-								return true;
-							}
-						}
-
-						ExportData.MassTags.Add(ElementType);
-						return true;
-					}
-
-					FConstStructView Fragment = GetItemFragment(EntityManager, Item, ElementType);
-					if (!Fragment.IsValid())
+					if (!IsFaerieMassType(ElementType))
 					{
 						return true;
 					}
+				}
 
-					// If the fragment type has a custom save data type, convert to it.
+				if (IsFaerieMassTag(ElementType))
+				{
 					if (const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(ElementType))
 					{
 						if (!Traits->Serialized)
@@ -97,26 +106,45 @@ namespace Faerie::ItemData
 							// Skip fragments that have serialization disabled by its traits.
 							return true;
 						}
+					}
 
-						FInstancedStruct SaveDataFragment; // New blank to write to.
-						if (Traits->HasSaveDataConverter && Traits->SaveDataConverter(const_cast<uint8*>(Fragment.GetMemory()),
-							const_cast<FMassEntityManager&>(EntityManager), SaveDataFragment))
-						{
-							ExportData.MassInstances.Add(SaveDataFragment);
-						}
-						else
-						{
-							ExportData.MassInstances.Emplace(Fragment);
-						}
+					ExportData.MassTags.Add(ElementType);
+					return true;
+				}
+
+				FConstStructView Fragment = GetItemFragment(EntityManager, Item, ElementType);
+				if (!Fragment.IsValid())
+				{
+					return true;
+				}
+
+				// If the fragment type has a custom save data type, convert to it.
+				if (const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(ElementType))
+				{
+					if (!Traits->Serialized)
+					{
+						// Skip fragments that have serialization disabled by its traits.
+						return true;
+					}
+
+					FInstancedStruct SaveDataFragment; // New blank to write to.
+					if (Traits->HasSaveDataConverter && Traits->SaveDataConverter(const_cast<uint8*>(Fragment.GetMemory()),
+						const_cast<FMassEntityManager&>(EntityManager), SaveDataFragment))
+					{
+						ExportData.MassInstances.Add(SaveDataFragment);
 					}
 					else
 					{
-						// By default, export fragments that don't implement any traits overrides.
 						ExportData.MassInstances.Emplace(Fragment);
 					}
-					return true;
-				});
-		}
+				}
+				else
+				{
+					// By default, export fragments that don't implement any traits overrides.
+					ExportData.MassInstances.Emplace(Fragment);
+				}
+				return true;
+			});
 	}
 
 	FMassEntityHandle InitializeItemEntity(FMassEntityManager& EntityManager, const FMassTagBitSet& Tags, TArray<FInstancedStruct>&& Fragments)
@@ -140,37 +168,7 @@ namespace Faerie::ItemData
 		// Add any initial fragments to the builder, running init code as needed
 		for (FInstancedStruct& Fragment : Fragments)
 		{
-			// If the fragment type has a custom save data type, convert from it.
-			if (Fragment.GetScriptStruct()->IsChildOf<FFaerieItemFragmentSaveData>())
-			{
-				TNotNull<const UScriptStruct*> RealFragmentType = Fragment.Get<FFaerieItemFragmentSaveData>().GetFragmentType();
-				const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(RealFragmentType);
-				if (!Traits)
-				{
-					UE_LOGF(LogFaerieItemData, Error, "Fragment '%ls' must implement SaveDataConverter in order to convert from '%ls'!", *GetNameSafe(RealFragmentType), *GetNameSafe(Fragment.GetScriptStruct()))
-				}
-				checkf(Traits->HasSaveDataConverter, TEXT("Traits must implement SaveDataConverter if its returned as the fragment type of an ItemFragmentSaveData type!"))
-
-				FInstancedStruct NewFragment; // New blank to write to.
-				NewFragment.InitializeAs(RealFragmentType);
-
-				// Load in save data...
-				if (Traits->SaveDataConverter(NewFragment.GetMutableMemory(), EntityManager, Fragment))
-				{
-					Fragment = NewFragment;
-				}
-				else
-				{
-					UE_LOGF(LogFaerieItemData, Error, "Fragment '%ls' failed SaveDataConverter. Converted from '%ls'!", *GetNameSafe(RealFragmentType), *GetNameSafe(Fragment.GetScriptStruct()))
-				}
-
-				// ... then initialize it. Order is important, because init'ing data that gets overwritten by loading doesn't do any good.
-				if (!Traits->InitializeRuntime(NewFragment.GetMutableMemory(), Builder))
-				{
-					UE_LOGF(LogFaerieItemData, Error, "Fragment '%ls' failed InitializeRuntime. Converted from '%ls'!", *GetNameSafe(RealFragmentType), *GetNameSafe(Fragment.GetScriptStruct()))
-				}
-			}
-			else if (const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(Fragment.GetScriptStruct()))
+			if (const FMassTypeTraitsInterface* Traits = GetMassTraitsInterface(Fragment.GetScriptStruct()))
 			{
 				if (!Traits->InitializeRuntime(Fragment.GetMutableMemory(), Builder))
 				{
@@ -188,6 +186,34 @@ namespace Faerie::ItemData
 	{
 		TArray<FInstancedStruct> Copy(Fragments);
 		return InitializeItemEntity(EntityManager, Tags, MoveTemp(Copy));
+	}
+
+	FMassEntityHandle DuplicateItemEntity(FMassEntityManager& EntityManager, const FMassEntityHandle Item)
+	{
+		if (!EntityManager.IsEntityValid(Item))
+		{
+			return FMassEntityHandle();
+		}
+
+		checkf(!IsMutable(EntityManager, Item), TEXT("Cannot duplicate mutable item entities, until "));
+
+		FMassTagBitSet Tags;
+		TArray<FInstancedStruct> Fragments;
+		ForEachEntityElementType(EntityManager, Item,
+			[&](const UScriptStruct* ElementType)
+			{
+				if (UE::Mass::IsA<FMassTag>(ElementType) || UE::Mass::IsA<FMassSparseTag>(ElementType))
+				{
+					Tags.Add(ElementType);
+				}
+				else
+				{
+					Fragments.Add(FInstancedStruct(Private::GetItemFragment_Unsafe(EntityManager, Item, ElementType)));
+				}
+				return true;
+			});
+
+		return InitializeItemEntity(EntityManager, Tags, MoveTemp(Fragments));
 	}
 
 	bool IsMutable(const FMassEntityManager& EntityManager, const FMassEntityHandle Item)
@@ -364,40 +390,42 @@ namespace Faerie::ItemData
 	void UpdateFragments(FMassEntityManager& EntityManager, const FMassEntityHandle Item, TConstArrayView<FInstancedStruct> Fragments,
 		const bool ClearOthers)
 	{
-		if (EntityManager.IsEntityValid(Item))
+		if (!EntityManager.IsEntityValid(Item))
 		{
-			if (ClearOthers)
-			{
-				TArray<const UScriptStruct*> FragmentsToRemove;
-				const FMassArchetypeHandle Archetype = EntityManager.GetArchetypeForEntity(Item);
-				EntityManager.ForEachArchetypeElementType(Archetype,
-					[&Fragments, &FragmentsToRemove](const UScriptStruct* FragmentType)
-					{
-						if (IsFaerieMassType(FragmentType))
-						{
-							for (const FInstancedStruct& NewFragment : Fragments)
-							{
-								if (NewFragment.GetScriptStruct() == FragmentType)
-								{
-									// New fragment for this type, leave it.
-									return true;
-								}
-							}
+			return;
+		}
 
-							// No new fragment for this type, remove it.
-							FragmentsToRemove.Add(FragmentType);
+		// If ClearOthers is enabled, collect a list of fragments that are *not* being updated, to remove them.
+		if (ClearOthers)
+		{
+			TArray<const UScriptStruct*> FragmentsToRemove;
+			ForEachEntityElementType(EntityManager, Item,
+				[&Fragments, &FragmentsToRemove](const UScriptStruct* FragmentType)
+				{
+					if (IsFaerieMassType(FragmentType))
+					{
+						for (const FInstancedStruct& NewFragment : Fragments)
+						{
+							if (NewFragment.GetScriptStruct() == FragmentType)
+							{
+								// New fragment for this type, leave it.
+								return true;
+							}
 						}
 
-						return true;
-					});
+						// No new fragment for this type, remove it.
+						FragmentsToRemove.Add(FragmentType);
+					}
 
-				// Commit and emit event for removed fragments
-				RemoveFragments(EntityManager, Item, FragmentsToRemove);
-			}
+					return true;
+				});
 
-			// Commit and emit event for added fragments
-			AddFragments(EntityManager, Item, Fragments);
+			// Commit and emit event for removed fragments
+			RemoveFragments(EntityManager, Item, FragmentsToRemove);
 		}
+
+		// Commit and emit event for added fragments
+		AddFragments(EntityManager, Item, Fragments);
 	}
 
 	void OnItemFragmentEdited(FMassEntityManager& EntityManager, const FMassEntityHandle Item,

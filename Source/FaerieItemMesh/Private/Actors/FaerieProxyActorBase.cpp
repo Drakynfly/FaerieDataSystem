@@ -14,7 +14,7 @@ AFaerieProxyActorBase::AFaerieProxyActorBase()
 #if WITH_EDITOR
 const UFaerieItemAsset* AFaerieProxyActorBase::GetItemAsset() const
 {
-	return DataSource.GetItemPtr();
+	return DataSource.GetItemAsset();
 }
 #endif
 

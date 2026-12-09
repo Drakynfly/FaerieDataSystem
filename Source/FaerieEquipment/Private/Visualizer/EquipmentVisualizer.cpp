@@ -37,7 +37,7 @@ namespace Faerie::Equipment
 		false
 	};
 
-	void UpdateActorAttachment(AActor* Visual, const FFaerieVisualAttachment& Entry)
+	void UpdateActorAttachment(const TNotNull<AActor*> Visual, const FFaerieVisualAttachment& Entry)
 	{
 		if (IsValid(Entry.Parent.Get()))
 		{
@@ -46,9 +46,9 @@ namespace Faerie::Equipment
 			USceneComponent* SelfComponent = Visual->GetDefaultAttachComponent();
 			if (SelfComponent->DoesSocketExist(Entry.ChildSocket))
 			{
-				const FVector Offset = -SelfComponent->GetSocketTransform(Entry.ChildSocket, RTS_Component).GetTranslation();
-				SelfComponent->SetRelativeLocation(FVector::Zero()); // Reset offset before adding so it doesn't drift from re-runs.
-				SelfComponent->AddLocalOffset(Offset);
+				const FTransform ChildSocketTransform = SelfComponent->GetSocketTransform(Entry.ChildSocket, RTS_Component).GetRelativeTransformReverse(FTransform::Identity);
+				SelfComponent->SetRelativeTransform(FTransform::Identity); // Reset offset before adding so it doesn't drift from re-runs.
+				SelfComponent->AddLocalTransform(ChildSocketTransform);
 			}
 
 			Visual->SetActorHiddenInGame(Entry.Hidden);
@@ -59,7 +59,7 @@ namespace Faerie::Equipment
 		}
 	}
 
-	void UpdateComponentAttachment(USceneComponent* Visual, const FFaerieVisualAttachment& Entry)
+	void UpdateComponentAttachment(const TNotNull<USceneComponent*> Visual, const FFaerieVisualAttachment& Entry)
 	{
 		if (IsValid(Entry.Parent.Get()))
 		{
@@ -67,9 +67,9 @@ namespace Faerie::Equipment
 
 			if (Visual->DoesSocketExist(Entry.ChildSocket))
 			{
-				const FVector Offset = -Visual->GetSocketTransform(Entry.ChildSocket, RTS_Component).GetTranslation();
-				Visual->SetRelativeLocation(FVector::Zero()); // Reset offset before adding so it doesn't drift from re-runs.
-				Visual->AddLocalOffset(Offset);
+				const FTransform ChildSocketTransform = Visual->GetSocketTransform(Entry.ChildSocket, RTS_Component).GetRelativeTransformReverse(FTransform::Identity);
+				Visual->SetRelativeTransform(FTransform::Identity); // Reset offset before adding so it doesn't drift from re-runs.
+				Visual->AddLocalTransform(ChildSocketTransform);
 			}
 
 			Visual->SetVisibility(!Entry.Hidden, true);
@@ -125,11 +125,20 @@ bool UEquipmentVisualizer::HasVisualForKey(const FFaerieVisualKey& Key) const
 	return false;
 }
 
+bool UEquipmentVisualizer::HandlesContainer(const TNotNull<const UFaerieItemContainerBase*> Container)
+{
+	return IsValid(Cast<UFaerieItemStackContainer>(Container));
+}
+
 void UEquipmentVisualizer::ResetAttachment(const FFaerieVisualizationEntry& Entry)
 {
 	if (AActor* VisualActor = Cast<AActor>(Entry.Visual))
 	{
 		Equipment::UpdateActorAttachment(VisualActor, Entry.Attachment);
+	}
+	else if (UFaerieItemMeshComponent* FaerieItemMeshComponent = Cast<UFaerieItemMeshComponent>(Entry.Visual))
+	{
+		Equipment::UpdateComponentAttachment(FaerieItemMeshComponent->GetGeneratedMeshComponent(), Entry.Attachment);
 	}
 	else if (USceneComponent* VisualComponent = Cast<USceneComponent>(Entry.Visual))
 	{
@@ -170,7 +179,7 @@ void UEquipmentVisualizer::PostVisualComponentLoaded(const FFaerieVisualKey& Key
 	}
 }
 
-void UEquipmentVisualizer::PostVisualActionLoaded(const FFaerieVisualKey& Key, const TNotNull<AFaerieProxyActorBase*> Actor)
+void UEquipmentVisualizer::PostVisualActorLoaded(const FFaerieVisualKey& Key, const TNotNull<AFaerieProxyActorBase*> Actor)
 {
 	// There are multiple possible attachments to update after a component load. Ourself obviously, but also any children
 	// that waiting for us, so they can be offset correctly.
@@ -187,7 +196,7 @@ void UEquipmentVisualizer::PostVisualActionLoaded(const FFaerieVisualKey& Key, c
 		}
 
 		// Find a pending attachment with ourself as its parent.
-		if (Val.Attachment.Parent->GetOwner() == Actor)
+		if (Val.Attachment.Parent.IsValid() && Val.Attachment.Parent->GetOwner() == Actor)
 		{
 			// Update the parent with our correct component.
 			Val.Attachment.Parent = Actor->GetDefaultAttachComponent();
@@ -307,7 +316,7 @@ void UEquipmentVisualizer::FlushInvalid(FMassEntityManager& EntityManager)
 	}
 }
 
-void UEquipmentVisualizer::RefreshVisual(FMassEntityManager& EntityManager, const FFaerieItemProxy& Proxy)
+void UEquipmentVisualizer::RefreshVisual(FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemContainerBase*> OwningContainer, const FFaerieItemProxy& Proxy)
 {
 	if (!Proxy.HasValidStack())
 	{
@@ -320,22 +329,16 @@ void UEquipmentVisualizer::RefreshVisual(FMassEntityManager& EntityManager, cons
 		{
 			RemoveVisualImpl(EntityManager, Proxy);
 		}
-		CreateVisualImpl(EntityManager, Proxy);
+		CreateVisualImpl(EntityManager, OwningContainer, Proxy);
 	}
 }
 
-void UEquipmentVisualizer::CreateVisualImpl(FMassEntityManager& EntityManager, TValid<const FFaerieItemProxy&> Proxy, TOptional<const FFaerieItemProxy*> Parent)
+void UEquipmentVisualizer::CreateVisualImpl(FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemContainerBase*> OwningContainer,
+	TValid<const FFaerieItemProxy&> Proxy, TOptional<const FFaerieItemProxy*> Parent)
 {
 	const FFaerieVisualKey Key{Proxy};
 
 	// Step 1: Figure out what we are attaching to.
-
-	const UFaerieItemContainerBase* OwningContainer = Container::GetItemOwner(Proxy);
-	if (!IsValid(OwningContainer))
-	{
-		UE_LOGF(LogFaerieEquipment, Error, "CreateVisualImpl called for proxy %ls which has no owning container. Skipping!", *GetNameSafe(ValidGet(Proxy).GetProxyObject()))
-		return;
-	}
 	const TOptional<FFaerieVisualSlotElement> VisualSlotDataOpt = FindVisualSlotData(EntityManager, OwningContainer);
 	FFaerieVisualSlotElement VisualSlotData = VisualSlotDataOpt.IsSet() ? VisualSlotDataOpt.GetValue() : GetDefaultVisualSlotElement();
 	bool WantsToWaitForParentVisual = false;
@@ -409,7 +412,7 @@ void UEquipmentVisualizer::CreateVisualImpl(FMassEntityManager& EntityManager, T
 				{
 					if (AFaerieProxyActorBase* Actor = Visual.Get())
 					{
-						PostVisualActionLoaded(Key, Actor);
+						PostVisualActorLoaded(Key, Actor);
 					}
 				});
 			NewVisual->SetSourceProxy(Proxy);
@@ -495,7 +498,7 @@ void UEquipmentVisualizer::CreateVisualImpl(FMassEntityManager& EntityManager, T
 					}
 				}
 
-				CreateVisualImpl(EntityManager, ChildProxy, &ValidGet(Proxy));
+				CreateVisualImpl(EntityManager, SubContainer, ChildProxy, &ValidGet(Proxy));
 			}
 		}
 	}
@@ -504,16 +507,16 @@ void UEquipmentVisualizer::CreateVisualImpl(FMassEntityManager& EntityManager, T
 void UEquipmentVisualizer::RemoveVisualImpl(FMassEntityManager& EntityManager, const FFaerieVisualKey& Key)
 {
 	// Before we remove a visual, we should remove its children first.
-	for (auto&& Metadatum : VisualData)
+	for (auto&& Element : VisualData)
 	{
-		if (Metadatum.Value.Parent == Key)
+		if (Element.Value.Parent == Key)
 		{
-			RemoveVisualImpl(EntityManager, Metadatum.Key);
-			Metadatum.Value.Parent = FFaerieVisualKey();
+			RemoveVisualImpl(EntityManager, Element.Key);
+			Element.Value.Parent = FFaerieVisualKey();
 		}
 	}
 
-	DestroyVisualByKey(Key);
+	DestroyVisualByKey(Key, true);
 }
 
 AActor* UEquipmentVisualizer::SpawnVisualActor(const FFaerieVisualKey Key, const TSubclassOf<AActor>& Class)
@@ -580,8 +583,13 @@ USceneComponent* UEquipmentVisualizer::SpawnVisualComponent(const FFaerieVisualK
 	return nullptr;
 }
 
-void UEquipmentVisualizer::DestroyVisual(UObject* Visual, const bool ClearMetadata)
+void UEquipmentVisualizer::DestroyVisual(UObject* Visual, const bool ClearAttachmentData)
 {
+	if (!IsValid(Visual))
+	{
+		return;
+	}
+
 	TPair<FFaerieVisualKey, FFaerieVisualizationEntry>* VisualEntry = nullptr;
 	for (auto&& Entry : VisualData)
 	{
@@ -594,12 +602,10 @@ void UEquipmentVisualizer::DestroyVisual(UObject* Visual, const bool ClearMetada
 	{
 		return;
 	}
-	const FFaerieVisualKey& Key = VisualEntry->Key;
-
-	VisualEntry->Value.Visual = nullptr;
 
 	if (AActor* VisualActor = Cast<AActor>(Visual))
 	{
+		VisualActor->OnDestroyed.RemoveAll(this);
 		VisualActor->Destroy();
 	}
 	else if (USceneComponent* VisualComponent = Cast<USceneComponent>(Visual))
@@ -607,13 +613,16 @@ void UEquipmentVisualizer::DestroyVisual(UObject* Visual, const bool ClearMetada
 		VisualComponent->DestroyComponent();
 	}
 
-	if (ClearMetadata)
+	VisualEntry->Value.Visual = nullptr;
+	VisualEntry->Value.SelfReady = false;
+
+	if (ClearAttachmentData)
 	{
-		VisualData.Remove(Key);
+		VisualEntry->Value.Attachment = FFaerieVisualAttachment();
 	}
 }
 
-void UEquipmentVisualizer::DestroyVisualByKey(const FFaerieVisualKey Key, const bool ClearMetadata)
+void UEquipmentVisualizer::DestroyVisualByKey(const FFaerieVisualKey Key, const bool ClearAttachmentData)
 {
 	if (FFaerieVisualizationEntry* Entry = VisualData.Find(Key))
 	{
@@ -626,12 +635,14 @@ void UEquipmentVisualizer::DestroyVisualByKey(const FFaerieVisualKey Key, const 
 		{
 			VisualComponent->DestroyComponent();
 		}
-		Entry->Visual = nullptr;
-	}
 
-	if (ClearMetadata)
-	{
-		VisualData.Remove(Key);
+		Entry->Visual = nullptr;
+		Entry->SelfReady = false;
+
+		if (ClearAttachmentData)
+		{
+			Entry->Attachment = FFaerieVisualAttachment();
+		}
 	}
 }
 
@@ -804,7 +815,7 @@ void UEquipmentVisualizer::AwaitOrReceiveUpdate(const FFaerieVisualKey Key, cons
 {
 	FFaerieVisualizationEntry& Entry = VisualData.FindOrAdd(Key);
 	// Set callback for any future changes to this key
-	Entry.ChangeCallback.Add(Callback);
+	Entry.ChangeCallback.AddUnique(Callback);
 
 	// If a visual by this already exists, execute the callback right now.
 	if (Entry.Visual && Entry.SelfReady)
@@ -837,8 +848,16 @@ void UEquipmentVisualizer::DumpDebugLog() const
 	for (auto&& Entry : VisualData)
 	{
 		FFaerieVisualKey Key = Entry.Key;
+		FFaerieSlotTag SlotTag;
+		const UFaerieItemStackContainer* Container = Cast<UFaerieItemStackContainer>(Key.GetProxy().GetProxyObject());
+		FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(GetWorld());
+		if (const FFaerieContainerDataSlotTag* TagData = Container->ReadContainerData<FFaerieContainerDataSlotTag>(EntityManager))
+		{
+			SlotTag = TagData->SlotTag;
+		}
+
 		TObjectPtr<UObject> Value = Entry.Value.Visual;
-		UE_LOGF(LogFaerieEquipment, Log, "--- Visual: '%ls' spawned for '%ls'", *GetNameSafe(Value), *GetNameSafe(Key.GetProxy().GetProxyObject()))
+		UE_LOGF(LogFaerieEquipment, Log, "--- Visual: '%ls' spawned for slot %ls ('%ls')", *GetNameSafe(Value), *SlotTag.ToString(), *GetNameSafe(Key.GetProxy().GetProxyObject()))
 		UE_LOGF(LogFaerieEquipment, Log, "    Attachment: '%ls'", *GetAttachmentString(Entry.Value.Attachment))
 		UE_LOGF(LogFaerieEquipment, Log, "    Parent: '%ls', IsReady: '%ls', IsParentReady: '%ls'",
 			*GetNameSafe(Entry.Value.Parent.GetProxy().GetProxyObject()),

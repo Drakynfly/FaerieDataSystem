@@ -13,12 +13,6 @@
 struct FFaerieItemProxy;
 struct FMassEntityManager;
 
-namespace Faerie::ItemData
-{
-	// #todo remove or move this type
-	using FProxyChangeEvent = TMulticastDelegate<void(const FFaerieItemProxy&, FGameplayTag)>;
-}
-
 // @todo Eventually this should not be BlueprintType, once all APIs use FFaerieItemProxy
 UINTERFACE(BlueprintType, meta = (CannotImplementInterfaceInBlueprint))
 class FAERIEITEMDATA_API UFaerieItemDataProxy : public UInterface
@@ -107,7 +101,7 @@ public:
 	FMassEntityHandle GetEntityHandle() const;
 
 #if WITH_EDITOR
-	const UFaerieItemAsset* GetItemPtr() const;
+	const UFaerieItemAsset* GetItemAsset() const;
 #endif
 
 	// Get the number of copies this proxy may access.

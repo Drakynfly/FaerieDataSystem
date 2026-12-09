@@ -23,60 +23,59 @@ namespace Faerie::SubObject
 	FAE_API void GetTemplateContainersInInstanceRecursive(TNotNull<const UFaerieItemAsset*> Item, TAdderRef<TNotNull<const UFaerieItemContainerBase*>> Containers, TNotNull<const UClass*> Class = UFaerieItemContainerBase::StaticClass());
 
 	// Looks for runtime containers only. As such, requires an entity manager.
-	FAE_API bool HasContainerInInstanceDirect_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemStackContainer*> TestContainer);
-	FAE_API bool HasContainerInInstanceDirect_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemStorage*> TestContainer);
-	FAE_API bool HasContainerInInstanceRecursive_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemStackContainer*> TestContainer);
-	FAE_API bool HasContainerInInstanceRecursive_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemStorage*> TestContainer);
+	FAE_API bool HasContainerInInstance_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemStackContainer*> TestContainer);
+	FAE_API bool HasContainerInInstance_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemStorage*> TestContainer);
+	FAE_API bool HasContainerInInstance_Recursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TNotNull<const UFaerieItemContainerBase*> TestContainer);
 
 	// Returns runtime containers only. As such, requires an entity manager.
-	FAE_API void GetContainersInInstanceDirect_All(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers);
-	FAE_API void GetContainersInInstanceDirect_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemStackContainer*>> Containers);
-	FAE_API void GetContainersInInstanceDirect_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemStorage*>> Containers);
-	FAE_API void GetContainersInInstanceRecursive_All(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers);
-	FAE_API void GetContainersInInstanceRecursive_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemStackContainer*>> Containers);
-	FAE_API void GetContainersInInstanceRecursive_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemStorage*>> Containers);
+	FAE_API void ForEachContainerInInstanceDirect_All(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate);
+	FAE_API void ForEachContainerInInstanceDirect_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStackContainer*>)>& Predicate);
+	FAE_API void ForEachContainerInInstanceDirect_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStorage*>)>& Predicate);
+	FAE_API void ForEachContainerInInstanceRecursive_All(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate);
+	FAE_API void ForEachContainerInInstanceRecursive_Stack(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStackContainer*>)>& Predicate);
+	FAE_API void ForEachContainerInInstanceRecursive_Storage(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemStorage*>)>& Predicate);
 
-	FAE_API void GetContainersInInstanceDirect(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers, TNotNull<const UClass*> Class);
-	FAE_API void GetContainersInInstanceRecursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<UFaerieItemContainerBase*>> Containers, TNotNull<const UClass*> Class);
+	FAE_API void ForEachContainerInInstanceDirect(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate, TNotNull<const UClass*> Class);
+	FAE_API void ForEachContainerInInstanceRecursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<UFaerieItemContainerBase*>)>& Predicate, TNotNull<const UClass*> Class);
 
 	// Returns runtime containers only. As such, requires an entity manager.
 	template <typename TFaerieItemContainerBase>
-	void GetContainersInInstanceDirect(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<TFaerieItemContainerBase*>> Containers)
+	void ForEachContainerInInstanceDirect(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<TFaerieItemContainerBase*>)>& Predicate)
 	{
 		if constexpr (std::is_same_v<UFaerieItemContainerBase, TFaerieItemContainerBase>)
 		{
-			GetContainersInInstanceDirect_All(EntityManager, Item, Containers);
+			ForEachContainerInInstanceDirect_All(EntityManager, Item, Predicate);
 		}
 		else if constexpr (std::is_same_v<UFaerieItemStackContainer, TFaerieItemContainerBase>)
 		{
-			GetContainersInInstanceDirect_Stack(EntityManager, Item, Containers);
+			ForEachContainerInInstanceDirect_Stack(EntityManager, Item, Predicate);
 		}
 		else if constexpr (std::is_same_v<UFaerieItemStorage, TFaerieItemContainerBase>)
 		{
-			GetContainersInInstanceDirect_Storage(EntityManager, Item, Containers);
+			ForEachContainerInInstanceDirect_Storage(EntityManager, Item, Predicate);
 		}
 	}
 
 	// Returns runtime containers only. As such, requires an entity manager.
 	template <typename TFaerieItemContainerBase>
-	void GetContainersInInstanceRecursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<TNotNull<TFaerieItemContainerBase*>> Containers)
+	void ForEachContainerInInstanceRecursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(TNotNull<TFaerieItemContainerBase*>)>& Predicate)
 	{
 		if constexpr (std::is_same_v<UFaerieItemContainerBase, TFaerieItemContainerBase>)
 		{
-			GetContainersInInstanceRecursive_All(EntityManager, Item, Containers);
+			ForEachContainerInInstanceRecursive_All(EntityManager, Item, Predicate);
 		}
 		else if constexpr (std::is_same_v<UFaerieItemStackContainer, TFaerieItemContainerBase>)
 		{
-			GetContainersInInstanceRecursive_Stack(EntityManager, Item, Containers);
+			ForEachContainerInInstanceRecursive_Stack(EntityManager, Item, Predicate);
 		}
 		else if constexpr (std::is_same_v<UFaerieItemStorage, TFaerieItemContainerBase>)
 		{
-			GetContainersInInstanceRecursive_Storage(EntityManager, Item, Containers);
+			ForEachContainerInInstanceRecursive_Storage(EntityManager, Item, Predicate);
 		}
 	}
 
-	FAE_API void GetChildrenInItem(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<FFaerieItemProxy> OutProxies);
-	FAE_API void GetChildrenInItemRecursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TAdderRef<FFaerieItemProxy> OutProxies);
+	FAE_API void GetChildrenInItem(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(const FFaerieItemProxy&)>& Predicate);
+	FAE_API void GetChildrenInItemRecursive(const FMassEntityManager& EntityManager, FMassEntityHandle Item, const TFunctionRef<EIteration(const FFaerieItemProxy&)>& Predicate);
 
 	/**
 	 * Iterates over all item containers in a Faerie Item
@@ -262,21 +261,22 @@ namespace Faerie::SubObject
 
 		void Emit(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TArray<TNotNull<TClass*>>& OutContainer) const
 		{
+			auto TestContainer = [&](TNotNull<TClass*> Container)
+			{
+				if (PredicateTuple.TestAll(Container))
+				{
+					OutContainer.Add(Container);
+				}
+				return EIteration::Continue;
+			};
+
 			if constexpr (EnumHasAnyFlags(Flags, EFilterFlags::Recursive))
 			{
-				GetContainersInInstanceRecursive<TClass>(EntityManager, Item, OutContainer);
+				ForEachContainerInInstanceRecursive<TClass>(EntityManager, Item, TestContainer);
 			}
 			else
 			{
-				GetContainersInInstanceDirect<TClass>(EntityManager, Item, OutContainer);
-			}
-
-			for (auto It(OutContainer.CreateIterator()); It; ++It)
-			{
-				if (!PredicateTuple.TestAll(*It))
-				{
-					It.RemoveCurrent();
-				}
+				ForEachContainerInInstanceDirect<TClass>(EntityManager, Item, TestContainer);
 			}
 		}
 
@@ -319,7 +319,7 @@ namespace Faerie::SubObject
 	}
 
 	// Iterate over the all containers in an item recursively.
-	UE_REWRITE FRecursiveContainerIterator IterateRecursive(FMassEntityManager& EntityManager, const FMassEntityHandle Item)
+	UE_REWRITE FRecursiveContainerIterator IterateRecursive(const FMassEntityManager& EntityManager, const FMassEntityHandle Item)
 	{
 		return FRecursiveContainerIterator(EntityManager, Item);
 	}

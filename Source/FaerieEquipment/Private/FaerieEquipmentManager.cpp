@@ -122,7 +122,7 @@ void UFaerieEquipmentManager::AddSubobjectsForReplication()
 	}
 }
 
-void UFaerieEquipmentManager::OnDataChangeEvent(const FFaerieItemProxy& Proxy, const FGameplayTag Tag)
+void UFaerieEquipmentManager::OnDataChangeEvent(const FFaerieItemProxy& Proxy, const FFaerieInventoryTag Tag)
 {
 	BroadcastSlotEvent(Proxy, Inventory::Tags::ReplicationEdit);
 }
@@ -172,7 +172,7 @@ UFaerieItemStackContainer* UFaerieEquipmentManager::AddSlotImpl(FMassEntityManag
 		Owner->AddReplicatedSubObject(NewSlot);
 		NewSlot->InitializeContainer(EntityManager);
 
-		NewSlot->GetOnContainerEvent().AddUObject(this, &ThisClass::OnDataChangeEvent);
+		NewSlot->GetContentChangedEvent().AddUObject(this, &ThisClass::OnDataChangeEvent);
 
 		NewSlot->SetParentExtensions(this);
 
@@ -264,11 +264,11 @@ FFaerieEquipmentSaveData UFaerieEquipmentManager::MakeSaveData(const FMassEntity
 			// Skip NoExport types.
 			if (Element.GetScriptStruct()->IsChildOf<Container::FNoExport>() && !IncludeNoExportTypes)
 			{
-				return Utils::Continue;
+				return EIteration::Continue;
 			}
 
 			SaveData.Add(FInstancedStruct(Element));
-			return Utils::Continue;
+			return EIteration::Continue;
 		});
 
 	ManagerSaveData.PerSlotData.Reserve(Slots.Num());
@@ -343,7 +343,7 @@ bool UFaerieEquipmentManager::RemoveSlot(const FFaerieSlotTag Slot)
 		Slot_Obj->DeinitializeContainer(EntityManager);
 		GetOwner()->RemoveReplicatedSubObject(Slot_Obj);
 
-		Slot_Obj->GetOnContainerEvent().RemoveAll(this);
+		Slot_Obj->GetContentChangedEvent().RemoveAll(this);
 
 		return true;
 	}

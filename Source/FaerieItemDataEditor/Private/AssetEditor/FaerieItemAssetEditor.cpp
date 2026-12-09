@@ -561,6 +561,7 @@ namespace Faerie::Editor
 			UWorld* World = GetPreviewWorld();
 
 			UUserWidget* PreviewWidget = WidgetPreview->GetOrCreateWidgetInstance(World, false);
+			PreviewWidget->SetDesignerFlags(EWidgetDesignFlags::Previewing);
 			if (UFaerieCardBase* Card = Cast<UFaerieCardBase>(PreviewWidget))
 			{
 				// Allow blueprint code to run here.

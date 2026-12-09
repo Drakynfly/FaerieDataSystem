@@ -15,7 +15,7 @@ namespace Faerie::ItemData
 	{
 		enum
 		{
-			// Marks the fragment as being used to tell items apart. @todo actually implement this lol
+			// Marks the fragment as being used to tell items apart.
 			PrimaryIdentifier = false,
 
 			// The fragment will force the item to be considered mutable. This disables stacking, and enables runtime mutation.
@@ -136,7 +136,7 @@ namespace Faerie::ItemData
 			}
 		};
 
-		bool PrimaryIdentifier; // @TODO implement filter by this
+		bool PrimaryIdentifier;
 		bool RequiresMutable;
 		bool Serialized;
 		bool Replicated;

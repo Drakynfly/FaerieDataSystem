@@ -85,7 +85,7 @@ private:
 	void AddSubobjectsForReplication();
 
 protected:
-	void OnDataChangeEvent(const FFaerieItemProxy& Proxy, FGameplayTag Tag);
+	void OnDataChangeEvent(const FFaerieItemProxy& Proxy, FFaerieInventoryTag Tag);
 	void BroadcastSlotEvent(const FFaerieItemProxy& Proxy, FFaerieInventoryTag Event);
 
 	UFaerieItemStackContainer* AddSlotImpl(FMassEntityManager& EntityManager, const FFaerieEquipmentSlotConfig& Config);

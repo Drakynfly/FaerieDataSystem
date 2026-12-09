@@ -5,6 +5,7 @@
 #include "FaerieContainerEvent.h"
 
 #include "FaerieContainerIterator.h"
+#include "FaerieInventoryGlobals.h"
 #include "FaerieInventoryLog.h"
 #include "FaerieMassFragmentAccessors.h"
 #include "FaerieItemDestructionProcessor.h"
@@ -319,11 +320,6 @@ FFaerieAddress UFaerieItemStackContainer::Proxy_GetAddress() const
 	return GetCurrentAddress();
 }
 
-FFaerieItemNetworkHandle UFaerieItemStackContainer::Proxy_GetNetworkHandle() const
-{
-	return GetNetworkHandle();
-}
-
 void UFaerieItemStackContainer::MakeSaveData(const FMassEntityManager& EntityManager, FFaerieSimpleItemStackSaveData& SaveData, const Container::FSaveParams Params) const
 {
 	if (Params.ExportItemData)
@@ -427,18 +423,35 @@ bool UFaerieItemStackContainer::IsOurAddress(const FFaerieAddress Address) const
 void UFaerieItemStackContainer::SetStoredItem_Impl(FMassEntityManager& EntityManager, const FFaerieUnownedItemStack& ValidStack)
 {
 	MARK_PROPERTY_DIRTY_FROM_NAME(ThisClass, ItemStack, this);
-	if (ValidStack.Item != ItemEntity)
+	if (ItemEntity.IsValid())
 	{
-		// Increment key when stored item changes. This is only going to happen if ItemStack.Item is currently nullptr.
+		// It is assumed that if SetStoredItem_Impl is called while ItemEntity is already valid, that we are performing a merge,
+		// and that mergeability has already been checked (usually via CanSetInSlot).
+
+		ItemStack.Copies += ValidStack.Copies;
+
+		const FFaerieAddress Address = GetCurrentAddress();
+		const Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeAddedCopies(this,
+			ItemEntity, ValidStack.Copies, ItemStack.StoredKey, MakeConstArrayView(&Address, 1));
+
+		PostEvent(EntityManager, Event);
+
+		BroadcastChange(EntityManager, Inventory::Tags::AddedCopies);
+
+		if (ValidStack.Item != ItemEntity)
+		{
+			// Mark entity for destruction, as it's stack has been merged with our existing one.
+			ItemData::MarkItemAsGarbage(EntityManager, ValidStack.Item);
+		}
+	}
+	else
+	{
+		// Increment key when stored item changes.
 		ItemStack.StoredKey = KeyGen.NextKey();
 		ItemStack.Copies = ValidStack.Copies;
 		ItemEntity = ValidStack.Item;
 
-		// Take ownership of the new item if it's mutable
-		if (ItemData::IsMutable(EntityManager, ItemEntity))
-		{
-			Container::TakeOwnership(EntityManager, this, ItemEntity);
-		}
+		Container::TakeOwnership(EntityManager, this, ItemEntity);
 
 		// @Todo add way to disable these this
 
@@ -465,18 +478,6 @@ void UFaerieItemStackContainer::SetStoredItem_Impl(FMassEntityManager& EntityMan
 
 		BroadcastChange(EntityManager, Inventory::Tags::NewStack);
 	}
-	else
-	{
-		ItemStack.Copies += ValidStack.Copies;
-
-		const FFaerieAddress Address = GetCurrentAddress();
-		const Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeAddedCopies(this,
-			ItemEntity, ValidStack.Copies, ItemStack.StoredKey, MakeConstArrayView(&Address, 1));
-
-		PostEvent(EntityManager, Event);
-
-		BroadcastChange(EntityManager, Inventory::Tags::AddedCopies);
-	}
 }
 
 #if WITH_EDITOR
@@ -499,7 +500,7 @@ bool UFaerieItemStackContainer::CouldSetInSlot(const FMassEntityManager& EntityM
 
 	static constexpr FFaerieExtensionAllowsAdditionArgs Args = {
 		.CheckType = EFaerieContainerAddStackCheckType::CouldEverAdd,
-		.AddStackBehavior = EFaerieStorageAddStackBehavior::OnlyNewStacks
+		.AddStackBehavior = EFaerieStorageAddStackBehavior::AddToAnyStack
 	};
 
 	return AllowsAddition(EntityManager, MakeConstArrayView(&Proxy, 1), Args, true);
@@ -507,20 +508,32 @@ bool UFaerieItemStackContainer::CouldSetInSlot(const FMassEntityManager& EntityM
 
 bool UFaerieItemStackContainer::CanSetInSlot(const FMassEntityManager& EntityManager, const FFaerieItemProxy& Proxy) const
 {
-	if (!Proxy.HasValidStack()) return false;
+	const FMassEntityHandle Item = Proxy.GetEntityHandle();
+	if (!Item.IsSet())
+	{
+		return false;
+	}
 
 	if (IsFilled())
 	{
-		// Cannot switch items. Remove current first.
-		if (Proxy.GetEntityHandle() != ItemEntity)
+		if (ItemData::IsMutable(EntityManager, Item) ||
+			ItemData::IsMutable(EntityManager, ItemEntity))
 		{
+			// Cannot merge mutable items.
+			return false;
+		}
+
+		if (Item != ItemEntity &&
+			!ItemData::ComparePrimaryIdentifiers(EntityManager, Item, ItemEntity))
+		{
+			// Cannot merge with current content.
 			return false;
 		}
 	}
 
 	static constexpr FFaerieExtensionAllowsAdditionArgs Args = {
 		.CheckType = EFaerieContainerAddStackCheckType::CanAddNow,
-		.AddStackBehavior = EFaerieStorageAddStackBehavior::OnlyNewStacks
+		.AddStackBehavior = EFaerieStorageAddStackBehavior::AddToAnyStack
 	};
 	return AllowsAddition(EntityManager, MakeConstArrayView(&Proxy, 1), Args, true);
 }
@@ -540,8 +553,7 @@ bool UFaerieItemStackContainer::CanTakeFromSlot(const FMassEntityManager& Entity
 	return AllowsRemoval(EntityManager, &ViewStub, Reason, true);
 }
 
-bool UFaerieItemStackContainer::SetItemInSlot(FMassEntityManager& EntityManager,
-	const FFaerieUnownedItemStack& Stack)
+bool UFaerieItemStackContainer::SetItemInSlot(FMassEntityManager& EntityManager, const FFaerieUnownedItemStack& Stack)
 {
 	if (!Stack.IsValid()) return false;
 
@@ -578,13 +590,14 @@ FFaerieUnownedItemStack UFaerieItemStackContainer::TakeItemFromSlot(FMassEntityM
 		Copies = ItemStack.Copies;
 	}
 
+	const bool RemovingEntry = Copies == ItemStack.Copies;
+
 	const FFaerieAddress CurrentAddress = GetCurrentAddress();
-	const Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeRemoval(this,
-		ItemEntity, Copies, Reason, ItemStack.StoredKey,
-		MakeConstArrayView(&CurrentAddress, 1), Copies == ItemStack.Copies);
+	Container::FContainerEventPayload Event = Container::FContainerEventPayload::MakeRemoval(this,
+		ItemEntity, Copies, Reason, ItemStack.StoredKey, MakeConstArrayView(&CurrentAddress, 1), RemovingEntry);
 
 	MARK_PROPERTY_DIRTY_FROM_NAME(ThisClass, ItemStack, this);
-	if (Event.EntryRemoved)
+	if (RemovingEntry)
 	{
 		ItemStack.StoredKey = FFaerieEntryKey::InvalidKey;
 
@@ -593,14 +606,17 @@ FFaerieUnownedItemStack UFaerieItemStackContainer::TakeItemFromSlot(FMassEntityM
 		ItemStack = FFaerieStackContainerContent();
 		ItemEntity.Reset();
 
-		// Release ownership of this item.
-		if (ItemData::IsMutable(EntityManager, Event.Item))
-		{
-			Container::ReleaseOwnership(EntityManager, this, Event.Item);
-		}
+		Container::ReleaseOwnership(EntityManager, this, Event.Item);
 	}
 	else
 	{
+		if (Container::TakeOwnershipOfImmutableStacks)
+		{
+			// We need to emit a copy of the item without the owning item fragment.
+			Event.Item = ItemData::DuplicateItemEntity(EntityManager, Event.Item);
+			Container::ReleaseOwnership(EntityManager, this, Event.Item);
+		}
+
 		ItemStack.Copies -= Copies;
 	}
 
@@ -609,7 +625,7 @@ FFaerieUnownedItemStack UFaerieItemStackContainer::TakeItemFromSlot(FMassEntityM
 	BroadcastChange(EntityManager, Reason);
 
 	// Destroy the mass entity, if this stack is being deleted.
-	if (Reason == Inventory::Tags::RemovalDeletion && Event.EntryRemoved)
+	if (RemovingEntry && Reason == Inventory::Tags::RemovalDeletion)
 	{
 		ItemData::MarkItemAsGarbage(EntityManager, Event.Item);
 		return FFaerieUnownedItemStack();

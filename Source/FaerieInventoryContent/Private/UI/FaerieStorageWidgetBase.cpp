@@ -189,7 +189,11 @@ void UFaerieStorageWidgetBase::SetLinkedStorage(UFaerieItemStorage* Storage)
 	{
 		ItemStorage = Storage;
 
-		if (IsConstructed())
+		if (IsConstructed()
+#if WITH_EDITOR
+			&& !IsPreviewTime()
+#endif
+		)
         {
 			if (Storage)
 			{
