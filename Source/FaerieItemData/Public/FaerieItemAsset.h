@@ -84,6 +84,7 @@ public:
 
 #if WITH_EDITORONLY_DATA
 	// Only the Editor can set the defaults for fragment data. It should always be treated as immutable during runtime.
+	void DetermineAssetMutability();
 	bool DetermineFragmentMutability();
 
 	void SetDefaultFragment(FConstStructView DefaultStructValue);

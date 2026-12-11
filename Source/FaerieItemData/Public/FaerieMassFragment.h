@@ -19,6 +19,7 @@
  * UStruct reflection type.
  */
 
+// Disabling ReSharper error, because it doesn't detect the Serialize overload with extra args.
 // ReSharper disable CppUEMissingStructMember
 #define FAERIE_MASS_FRAGMENT_BODY()\
 	FAE_API bool Serialize(FArchive& Ar, const UStruct* DefaultsStruct, const void* Defaults);
@@ -34,7 +35,6 @@
  * Base type for Mass Structs that compose Item Entities.
  */
 USTRUCT()
-// Disabling ReSharper error, because it doesn't detect the Serialize overload with extra args.
 struct FFaerieMassFragment : public FMassFragment
 {
 	GENERATED_BODY()

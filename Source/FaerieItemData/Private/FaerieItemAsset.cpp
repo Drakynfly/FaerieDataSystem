@@ -58,7 +58,7 @@ void UFaerieItemAsset::GetAssetRegistryTags(FAssetRegistryTagsContext Context) c
 void UFaerieItemAsset::PreSave(FObjectPreSaveContext SaveContext)
 {
 #if WITH_EDITOR
-	CachedMutability = DetermineFragmentMutability();
+	DetermineAssetMutability();
 #endif
 
 	Super::PreSave(SaveContext);
@@ -69,13 +69,7 @@ void UFaerieItemAsset::PostLoad()
 	Super::PostLoad();
 
 #if WITH_EDITOR
-	// Items loaded from disk in shipping builds don't need to re-cache this.
-	const bool DeterminedMutability = DetermineFragmentMutability();
-	if (DeterminedMutability != CachedMutability)
-	{
-		CachedMutability = DeterminedMutability;
-		(void)MarkPackageDirty();
-	}
+	DetermineAssetMutability();
 
 	// Make sure thumbnail info exists
 	if (!IsValid(ThumbnailInfo))
@@ -253,6 +247,29 @@ FConstStructView UFaerieItemAsset::GetDefaultFragment(const TNotNull<const UScri
 }
 
 #if WITH_EDITORONLY_DATA
+void UFaerieItemAsset::DetermineAssetMutability()
+{
+	bool DeterminedMutability = false;
+	switch (InstanceMutability)
+	{
+	case EFaerieItemInstancingMutability::Automatic:
+		DeterminedMutability = DetermineFragmentMutability();
+		break;
+	case EFaerieItemInstancingMutability::Mutable:
+		DeterminedMutability = true;
+		break;
+	case EFaerieItemInstancingMutability::Immutable:
+		DeterminedMutability = false;
+		break;
+	}
+
+	if (DeterminedMutability != CachedMutability)
+	{
+		CachedMutability = DeterminedMutability;
+		(void)MarkPackageDirty();
+	}
+}
+
 bool UFaerieItemAsset::DetermineFragmentMutability()
 {
 	for (const FInstancedStruct& Fragment : MassFragments)
