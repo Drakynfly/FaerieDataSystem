@@ -30,6 +30,9 @@ namespace Faerie::Container
 	[[nodiscard]] FAE_API UFaerieItemContainerBase* GetItemOwner(const FMassEntityManager& EntityManager, FMassEntityHandle Item);
 	[[nodiscard]] FAE_API UFaerieItemContainerBase* GetItemOwner(const FFaerieItemProxy& Proxy);
 
+	[[nodiscard]] FAE_API FGuid GetItemTrackedContainerID(const FMassEntityManager& EntityManager, FMassEntityHandle Item);
+	[[nodiscard]] FAE_API FGuid GetItemTrackedContainerID(const FFaerieItemProxy& Proxy);
+
 	// Finds the owner of an item, and calls ReleaseOwnership. WARNING: This is a low-level function: Use only if you know why.
 	FAE_API void ClearOwnership(FMassEntityManager& EntityManager, FMassEntityHandle Item);
 

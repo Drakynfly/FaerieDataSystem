@@ -83,8 +83,12 @@ public:
 	static FFaerieAddress QueryFirst(UFaerieItemStorage* Storage, const UFaerieFunctionTemplates::FFaerieProxyPredicate& Filter);
 
 	// Gets the owner of an item from a proxy, if one exists.
-	UFUNCTION(BlueprintCallable, Category = "Faerie|Storage Library", meta = (DisplayName = "Get Owning Container"))
+	UFUNCTION(BlueprintCallable, Category = "Faerie|Storage Library")
 	static UFaerieItemContainerBase* GetOwningContainer(const FFaerieItemProxy& Proxy);
+
+	// Gets the last tracked container for a proxy, if one exists.
+	UFUNCTION(BlueprintCallable, Category = "Faerie|Storage Library")
+	static FGuid GetTrackedContainerID(const FFaerieItemProxy& Proxy);
 
 	// Gets the first subobject of the given class
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Faerie|Subobject", meta = (DeterminesOutputType = "Class", DynamicOutputParam = "FoundContainer", ExpandBoolAsExecs = "ReturnValue"))

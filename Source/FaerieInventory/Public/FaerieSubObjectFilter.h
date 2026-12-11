@@ -259,7 +259,8 @@ namespace Faerie::SubObject
 			return TFilter<UFaerieItemContainerBase, Flags, TPredicates..., TPredicate>(PredicateTuple.template AddPredicateAndMove<TPredicate>(TPredicate(Args...)));
 		}
 
-		void Emit(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TArray<TNotNull<TClass*>>& OutContainer) const
+		template <typename TOutContainer>
+		void Emit(const FMassEntityManager& EntityManager, FMassEntityHandle Item, TOutContainer& OutContainer) const
 		{
 			auto TestContainer = [&](TNotNull<TClass*> Container)
 			{

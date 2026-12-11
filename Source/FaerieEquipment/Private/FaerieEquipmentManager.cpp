@@ -5,11 +5,15 @@
 #include "FaerieEquipmentLog.h"
 #include "FaerieEquipmentSlotDescription.h"
 #include "FaerieItemStorage.h"
+#include "FaerieItemTemplate.h"
 
 #include "Engine/World.h"
 
+#include "Extensions/ContainerTrackerExtension.h"
 #include "Extensions/InventoryContentFilterExtension.h"
 #include "Extensions/ItemContainerCountLimit.h"
+
+#include "Fragments/TrackedContainerRecordFragment.h"
 
 #include "GameFramework/Actor.h"
 
@@ -184,72 +188,124 @@ UFaerieItemStackContainer* UFaerieEquipmentManager::AddSlotImpl(FMassEntityManag
 	return nullptr;
 }
 
-const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlotImpl(const FMassEntityManager& EntityManager, const FFaerieSlotTag SlotTag, const bool bRecursive) const
+void UFaerieEquipmentManager::ForEachContainer(const TConstArrayView<const UFaerieItemStackContainer*> Containers,
+	const FMassEntityManager& EntityManager, const TFunctionRef<EIteration(TNotNull<const UFaerieItemStackContainer*>)>& Func, const bool Recursive)
 {
-	for (const TObjectPtr<UFaerieItemStackContainer>& Slot : Slots)
+	for (const UFaerieItemStackContainer* Slot : Containers)
 	{
 		if (!IsValid(Slot)) continue;
-		const FFaerieContainerDataSlotTag& DataSlotTag = Slot->ReadContainerDataChecked<FFaerieContainerDataSlotTag>(EntityManager);
-		if (DataSlotTag.SlotTag == SlotTag)
+		if (Func(Slot) == EIteration::Break)
 		{
-			return Slot;
+			return;
 		}
 	}
 
-	if (bRecursive)
+	if (Recursive)
 	{
-		for (const TObjectPtr<UFaerieItemStackContainer>& Slot : Slots)
+		for (const UFaerieItemStackContainer* Slot : Containers)
 		{
 			if (!IsValid(Slot)) continue;
-			if (const UFaerieItemStackContainer* ChildSlot = FindSubSlotImpl(Slot, EntityManager, SlotTag, true))
+
+			if (!Slot->IsFilled())
 			{
-				return ChildSlot;
+				continue;
+			}
+
+			const FMassEntityHandle SlotItem = Slot->GetEntityHandle();
+			if (!SlotItem.IsSet() || !ItemData::IsMutable(EntityManager, SlotItem))
+			{
+				// If the item is not mutable, it will never contain children.
+				continue;
+			}
+
+			TArray<UFaerieItemStackContainer*> Children;
+			Equipment::SlotFilter.Emit(EntityManager, SlotItem, Children);
+
+			bool StopIteration = false;
+			ForEachContainer(Children, EntityManager,
+				[Func, &StopIteration](const TNotNull<const UFaerieItemStackContainer*> Container)
+				{
+					if (Func(Container) == EIteration::Break)
+					{
+						StopIteration = true;
+						return EIteration::Break;
+					}
+					return EIteration::Continue;
+				}, true);
+			if (StopIteration)
+			{
+				return;
 			}
 		}
 	}
-
-	return nullptr;
 }
 
-const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSubSlotImpl(const UFaerieItemStackContainer* ParentSlot,
-	const FMassEntityManager& EntityManager, const FFaerieSlotTag SlotTag, const bool bRecursive)
+const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlotImpl(const FMassEntityManager& EntityManager,
+	const FFaerieSlotTag SlotTag, const bool Recursive) const
 {
-	if (!ParentSlot->IsFilled())
-	{
-		return nullptr;
-	}
-
-	const FMassEntityHandle SlotItem = ParentSlot->GetEntityHandle();
-	if (!SlotItem.IsSet() || !ItemData::IsMutable(EntityManager, SlotItem))
-	{
-		// If the item is not mutable, it will never contain children.
-		return nullptr;
-	}
-
-	TArray<TNotNull<UFaerieItemStackContainer*>> Children;
-	Equipment::SlotFilter.Emit(EntityManager, SlotItem, Children);
-
-	for (const TNotNull<UFaerieItemStackContainer*> Child : Children)
-	{
-		const FGameplayTag ChildSlotTag = Child->ReadContainerDataChecked<FFaerieContainerDataSlotTag>(EntityManager).SlotTag;
-		if (ChildSlotTag == SlotTag)
+	const UFaerieItemStackContainer* FoundContainer = nullptr;
+	ForEachContainer(Slots, EntityManager, [&EntityManager, &SlotTag, &FoundContainer](const TNotNull<const UFaerieItemStackContainer*> Container)
 		{
-			return Child;
-		}
-	}
-
-	if (bRecursive)
-	{
-		for (const TNotNull<UFaerieItemStackContainer*> Child : Children)
-		{
-			if (const UFaerieItemStackContainer* ChildSlot = FindSubSlotImpl(Child, EntityManager, SlotTag, true))
+			const FFaerieContainerDataSlotTag& DataSlotTag = Container->ReadContainerDataChecked<FFaerieContainerDataSlotTag>(EntityManager);
+			if (DataSlotTag.SlotTag == SlotTag)
 			{
-				return ChildSlot;
+				FoundContainer = Container;
+				return EIteration::Break;
 			}
-		}
-	}
+			return EIteration::Continue;
+		}, Recursive);
+	return FoundContainer;
+}
 
-	return nullptr;
+TArray<const UFaerieItemStackContainer*> UFaerieEquipmentManager::FindSlotByTemplateImpl(
+	const FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemTemplate*> Template, const bool Recursive) const
+{
+	TArray<const UFaerieItemStackContainer*> Containers;
+	ForEachContainer(Slots, EntityManager, [&EntityManager, Template, &Containers](const TNotNull<const UFaerieItemStackContainer*> Container)
+		{
+			if (Container->IsFilled())
+			{
+				if (Template->Matches(FFaerieItemProxy(EntityManager.AsShared(), Container)))
+				{
+					Containers.Add(Container);
+				}
+			}
+			return EIteration::Continue;
+		}, Recursive);
+	return Containers;
+}
+
+const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlotByTrackerIDImpl(const FMassEntityManager& EntityManager,
+	const FGuid& TrackerID) const
+{
+	const UFaerieItemStackContainer* FoundContainer = nullptr;
+	ForEachContainer(Slots, EntityManager, [&EntityManager, &TrackerID, &FoundContainer](const TNotNull<const UFaerieItemStackContainer*> Container)
+		{
+			if (const FFaerieContainerTrackerExtension* Tracker = Container->ReadContainerData<FFaerieContainerTrackerExtension>(EntityManager);
+				Tracker && Tracker->GetTrackerID() == TrackerID)
+			{
+				FoundContainer = Container;
+				return EIteration::Break;
+			}
+			return EIteration::Continue;
+		}, true);
+	return FoundContainer;
+}
+
+const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlotToHoldItemImpl(const FMassEntityManager& EntityManager,
+	const FFaerieItemProxy& Item, const bool Recursive) const
+{
+	const UFaerieItemStackContainer* FoundContainer = nullptr;
+	ForEachContainer(Slots, EntityManager, [&EntityManager, &Item, &FoundContainer](const TNotNull<const UFaerieItemStackContainer*> Container)
+		{
+			if (Container->CanSetInSlot(EntityManager, Item))
+			{
+				FoundContainer = Container;
+				return EIteration::Break;
+			}
+			return EIteration::Continue;
+		}, Recursive);
+	return FoundContainer;
 }
 
 FFaerieEquipmentSaveData UFaerieEquipmentManager::MakeSaveData(const FMassEntityManager& EntityManager, const Container::FSaveParams Params) const
@@ -395,8 +451,51 @@ TArray<UObject*> UFaerieEquipmentManager::GetProxyObjects() const
 
 const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlot(const FFaerieSlotTag SlotID, const bool Recursive) const
 {
+	if (!SlotID.IsValid())
+	{
+		UE_LOGF(LogFaerieEquipment, Error, "Invalid SlotID passed to FindSlot")
+		return nullptr;
+	}
+
 	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(GetWorld());
 	return FindSlotImpl(EntityManager, SlotID, Recursive);
+}
+
+TArray<UFaerieItemStackContainer*> UFaerieEquipmentManager::FindSlotsByTemplate(UFaerieItemTemplate* Template, const bool Recursive) const
+{
+	if (!IsValid(Template))
+	{
+		UE_LOGF(LogFaerieEquipment, Error, "Invalid Template passed to FindSlotsByTemplate")
+		return {};
+	}
+
+	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(GetWorld());
+	TArray<const UFaerieItemStackContainer*> Containers = FindSlotByTemplateImpl(EntityManager, Template, Recursive);
+	return *reinterpret_cast<TArray<UFaerieItemStackContainer*>*>(&Containers);
+}
+
+const UFaerieItemStackContainer* UFaerieEquipmentManager::TryResolveTrackerID(const FGuid TrackerID) const
+{
+	if (!TrackerID.IsValid())
+	{
+		UE_LOGF(LogFaerieEquipment, Error, "Invalid TrackerID passed to TryResolveTrackerID")
+		return nullptr;
+	}
+
+	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(GetWorld());
+	return FindSlotByTrackerIDImpl(EntityManager, TrackerID);
+}
+
+const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlotToHoldItem(const FFaerieItemProxy& Item, const bool Recursive) const
+{
+	if (!Item.IsValid())
+	{
+		UE_LOGF(LogFaerieEquipment, Error, "Invalid Item passed to FindSlotToHoldItem")
+		return nullptr;
+	}
+
+	const FMassEntityManager& EntityManager = ItemData::GetFaerieEntityManagerChecked(GetWorld());
+	return FindSlotToHoldItemImpl(EntityManager, Item, Recursive);
 }
 
 const UFaerieItemStackContainer* UFaerieEquipmentManager::FindSlot(const FMassEntityManager& EntityManager, const FFaerieSlotTag SlotID, const bool Recursive) const

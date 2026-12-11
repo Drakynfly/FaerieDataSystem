@@ -14,6 +14,8 @@
 
 #include "FaerieEquipmentManager.generated.h"
 
+class UFaerieItemTemplate;
+
 USTRUCT()
 struct FFaerieEquipmentDefaultSlot
 {
@@ -89,8 +91,13 @@ protected:
 	void BroadcastSlotEvent(const FFaerieItemProxy& Proxy, FFaerieInventoryTag Event);
 
 	UFaerieItemStackContainer* AddSlotImpl(FMassEntityManager& EntityManager, const FFaerieEquipmentSlotConfig& Config);
-	const UFaerieItemStackContainer* FindSlotImpl(const FMassEntityManager& EntityManager, FFaerieSlotTag SlotTag, bool bRecursive) const;
-	static const UFaerieItemStackContainer* FindSubSlotImpl(const UFaerieItemStackContainer* ParentSlot, const FMassEntityManager& EntityManager, FFaerieSlotTag SlotTag, bool bRecursive);
+
+	static void ForEachContainer(TConstArrayView<const UFaerieItemStackContainer*> Containers, const FMassEntityManager& EntityManager, const TFunctionRef<EIteration(TNotNull<const UFaerieItemStackContainer*>)>& Func, bool Recursive);
+
+	const UFaerieItemStackContainer* FindSlotImpl(const FMassEntityManager& EntityManager, FFaerieSlotTag SlotTag, bool Recursive) const;
+	TArray<const UFaerieItemStackContainer*> FindSlotByTemplateImpl(const FMassEntityManager& EntityManager, const TNotNull<const UFaerieItemTemplate*> Template, bool Recursive) const;
+	const UFaerieItemStackContainer* FindSlotByTrackerIDImpl(const FMassEntityManager& EntityManager, const FGuid& TrackerID) const;
+	const UFaerieItemStackContainer* FindSlotToHoldItemImpl(const FMassEntityManager& EntityManager, const FFaerieItemProxy& Item, bool Recursive) const;
 
 public:
 	/**------------------------------*/
@@ -126,6 +133,15 @@ protected:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentManager")
 	const UFaerieItemStackContainer* FindSlot(FFaerieSlotTag SlotID, bool Recursive = false) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentManager")
+	TArray<UFaerieItemStackContainer*> FindSlotsByTemplate(UFaerieItemTemplate* Template, bool Recursive = false) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentManager")
+	const UFaerieItemStackContainer* TryResolveTrackerID(FGuid TrackerID) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Faerie|EquipmentManager")
+	const UFaerieItemStackContainer* FindSlotToHoldItem(const FFaerieItemProxy& Item, bool Recursive = false) const;
 
 public:
 	TConstArrayView<UFaerieItemStackContainer*> GetSlots() const { return Slots; }

@@ -11,7 +11,10 @@
 #include "MassCommandBuffer.h"
 #include "MassCommands.h"
 
+#include "Extensions/ContainerTrackerExtension.h"
+
 #include "Fragments/FaerieItemOwningContainer.h"
+#include "Fragments/TrackedContainerRecordFragment.h"
 
 #include "GameFramework/Actor.h"
 
@@ -68,6 +71,30 @@ namespace Faerie::Container
 
 		UE_LOGF(LogFaerieInventory, Warning, "GetItemOwner on a proxy that neither is a ContainerProxy nor has a valid EntityManager. Owner cannot be found!")
 		return nullptr;
+	}
+
+	FGuid GetItemTrackedContainerID(const FMassEntityManager& EntityManager, const FMassEntityHandle Item)
+	{
+		if (const FFaerieTrackedContainerRecordFragment* Fragment = EntityManager.GetFragmentDataPtr<FFaerieTrackedContainerRecordFragment>(Item))
+		{
+			UE_CLOGF(!Fragment->TrackerID.IsValid(), LogFaerieInventory, Error, "GetItemTrackedContainerID found RecordFragment, but TrackerID was not valid!")
+			return Fragment->TrackerID;
+		}
+
+		// Item has no tracked container.
+		return FGuid();
+	}
+
+	FGuid GetItemTrackedContainerID(const FFaerieItemProxy& Proxy)
+	{
+		const TSharedPtr<const FMassEntityManager> EntityManager = Proxy.GetEntityManager();
+		if (EntityManager.IsValid())
+		{
+			return GetItemTrackedContainerID(*EntityManager.Get(), Proxy.GetEntityHandle());
+		}
+
+		UE_LOGF(LogFaerieInventory, Warning, "GetItemTrackedContainerID on a proxy without a valid EntityManager. TrackedContainer cannot be found!")
+		return FGuid();
 	}
 
 	namespace
@@ -154,9 +181,39 @@ namespace Faerie::Container
 				}
 			}
 
-			// If it's mutable, look for sub-items
 			if (Mutability)
 			{
+				// @todo move TrackerID update to a processor once containers run their own.
+				if constexpr (!IsSubItem)
+				{
+					if (const FFaerieContainerTrackerExtension* Tracker = Owner->ReadContainerData<FFaerieContainerTrackerExtension>(EntityManager, false))
+					{
+						if (EntityManager.IsProcessing())
+						{
+							EntityManager.Defer().PushCommand<FMassDeferredAddCommand>([Item, TrackerID = Tracker->GetTrackerID()](FMassEntityManager& InEntityManager)
+								{
+									if (InEntityManager.IsEntityValid(Item))
+									{
+										InEntityManager.AddFragmentToEntity(Item, FFaerieTrackedContainerRecordFragment::StaticStruct(),
+											[TrackerID](void* Fragment, const UScriptStruct&)
+											{
+												static_cast<FFaerieTrackedContainerRecordFragment*>(Fragment)->TrackerID = TrackerID;
+											});
+									}
+								});
+						}
+						else
+						{
+							EntityManager.AddFragmentToEntity(Item, FFaerieTrackedContainerRecordFragment::StaticStruct(),
+								[TrackerID = Tracker->GetTrackerID()](void* Fragment, const UScriptStruct&)
+								{
+									static_cast<FFaerieTrackedContainerRecordFragment*>(Fragment)->TrackerID = TrackerID;
+								});
+						}
+					}
+				}
+
+				// Look for sub-items to also take ownership of.
 				SubObject::ForEachContainerInInstanceDirect_All(EntityManager, Item,
 					[&](const TNotNull<UFaerieItemContainerBase*> Container)
 					{

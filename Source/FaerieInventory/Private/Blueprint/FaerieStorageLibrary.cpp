@@ -95,6 +95,16 @@ UFaerieItemContainerBase* UFaerieStorageLibrary::GetOwningContainer(const FFaeri
 	return Container::GetItemOwner(Proxy);
 }
 
+FGuid UFaerieStorageLibrary::GetTrackedContainerID(const FFaerieItemProxy& Proxy)
+{
+	if (!Proxy.HasEntityManager())
+	{
+		FFrame::KismetExecutionMessage(TEXT("No Entity Manager assigned to handle UFaerieStorageLibrary::GetTrackedContainerID"), ELogVerbosity::Error);
+		return FGuid();
+	}
+	return Container::GetItemTrackedContainerID(Proxy);
+}
+
 bool UFaerieStorageLibrary::FindSubobject(const FFaerieItemProxy& Proxy, const TSubclassOf<UFaerieItemContainerBase> Class,
 										  UFaerieItemContainerBase*& FoundContainer, const bool Recursive)
 {
